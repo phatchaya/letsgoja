@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Brand, Empty, Icon, AuthNeeded } from './ui';
+import { AppState, Empty, Icon, AuthNeeded } from './ui';
+import { BrandHome, BrandLoading, BrandMark } from './brand';
 import { Hotels, HotelDetail, OfferDetail } from './catalog';
 import { AuthForm, Profile, LineConnect } from './account';
 import { Checkout, VoucherList, OrderDetail, Support } from './transactions';
@@ -86,8 +87,8 @@ export default function Marketplace() {
     const common = state ? { state, mutate } : null;
     let content;
     if (!state) {
-        content = <div className="shell inner">{loading ? <div className="loading" role="status"><span className="spinner"/>กำลังเตรียมทริปของคุณ…</div> : <div className="empty" role="status">
-            <Icon name="ticket" size={36}/><h3>ยังโหลดข้อมูลไม่ได้</h3><p>{loadError}</p>
+        content = <div className="shell inner">{loading ? <BrandLoading /> : <div className="empty" role="status">
+            <BrandMark /><h3>ยังโหลดข้อมูลไม่ได้</h3><p>{loadError}</p>
             <button className="blue-button" onClick={() => { setLoading(true); void refresh(); }}>ลองโหลดอีกครั้ง</button>
         </div>}</div>;
     }
@@ -128,12 +129,12 @@ export default function Marketplace() {
     const nav = (href: string, name: string, label: string, extra = '') => <Link href={href} className={`${pathname === href || href === '/hotels' && (pathname.startsWith('/hotels/') || pathname.startsWith('/offers/')) ? 'active ' : ''}${extra}`}><Icon name={name} size={19}/><span>{label}</span></Link>;
     const visibleError = error || (state ? loadError : '');
     const dismissError = () => error ? setError('') : setLoadError('');
-    return <><a className="skip" href="#content">ข้ามไปเนื้อหา</a><header id="header"><div className="shell bar"><Link href="/hotels" aria-label="Let's Go Ja หน้าแรก"><Brand /></Link><nav className="main-nav" aria-label="เมนูหลัก">{nav('/hotels', 'search', 'ค้นหาโรงแรม')}{nav('/saved', 'heart', 'ที่บันทึกไว้')}</nav><div className="right-nav">{nav('/me/vouchers', 'bag', 'วอยเชอร์ของฉัน')}{state?.me?.role === 'admin' ? nav('/admin', 'shield', 'แอดมิน') : nav('/merchant', 'shop', 'ศูนย์ผู้ขาย', 'seller-nav')}{state?.me ? <div className="account-nav"><Link href="/profile"><Icon name="user" size={18}/><span>{state.me.name}</span></Link><button className="logout-button" onClick={async () => { try {
+    return <><a className="skip" href="#content">ข้ามไปเนื้อหา</a><header id="header"><div className="shell bar"><BrandHome /><nav className="main-nav" aria-label="เมนูหลัก">{nav('/hotels', 'search', 'ค้นหาโรงแรม')}{nav('/saved', 'heart', 'ที่บันทึกไว้')}</nav><div className="right-nav">{nav('/me/vouchers', 'bag', 'วอยเชอร์ของฉัน')}{state?.me?.role === 'admin' ? nav('/admin', 'shield', 'แอดมิน') : nav('/merchant', 'shop', 'ศูนย์ผู้ขาย', 'seller-nav')}{state?.me ? <div className="account-nav"><Link href="/profile"><Icon name="user" size={18}/><span>{state.me.name}</span></Link><button className="logout-button" onClick={async () => { try {
         await request('/api/auth', { action: 'logout' });
         await refresh();
         router.push('/hotels');
     }
     catch (err) {
         setError((err as Error).message);
-    } }}>ออกจากระบบ</button></div> : nav('/login', 'user', 'เข้าสู่ระบบ')}</div></div></header><main id="content" tabIndex={-1}>{content}</main>{visibleError ? <div className="toast error-toast" role="alert"><span>{visibleError}</span><button aria-label="ปิดข้อความผิดพลาด" onClick={dismissError}><Icon name="close" size={18}/></button></div> : notice ? <div className="toast" role="status"><Icon name="check" size={18}/><span>{notice}</span><button aria-label="ปิดข้อความ" onClick={() => setNotice('')}><Icon name="close" size={18}/></button></div> : null}<footer><div className="shell foot"><Link href="/hotels"><Brand /></Link><p>LetsGoJa.app · ราคา จำนวนวอยเชอร์ ผู้ขาย เงินและบัตรเป็นข้อมูลจำลอง</p><Link href="/support" className="credit-link">ติดต่อแอดมิน</Link><Link href="/line" className="credit-link">เชื่อมบัญชี LINE</Link></div></footer><nav className="mobile-nav" aria-label="เมนูบนมือถือ">{nav('/hotels', 'search', 'ค้นหา')}{nav('/me/vouchers', 'ticket', 'วอยเชอร์')}{nav(state?.me?.role === 'admin' ? '/admin' : '/merchant', state?.me?.role === 'admin' ? 'shield' : 'shop', state?.me?.role === 'admin' ? 'แอดมิน' : 'ผู้ขาย')}{nav(state?.me ? '/profile' : '/login', 'user', state?.me ? 'โปรไฟล์' : 'เข้าบัญชี')}</nav></>;
+    } }}>ออกจากระบบ</button></div> : nav('/login', 'user', 'เข้าสู่ระบบ')}</div></div></header><main id="content" tabIndex={-1}>{content}</main>{visibleError ? <div className="toast error-toast" role="alert"><span>{visibleError}</span><button aria-label="ปิดข้อความผิดพลาด" onClick={dismissError}><Icon name="close" size={18}/></button></div> : notice ? <div className="toast" role="status"><Icon name="check" size={18}/><span>{notice}</span><button aria-label="ปิดข้อความ" onClick={() => setNotice('')}><Icon name="close" size={18}/></button></div> : null}<footer><div className="shell foot"><BrandHome surface="dark" /><p>LetsGoJa.app · ราคา จำนวนวอยเชอร์ ผู้ขาย เงินและบัตรเป็นข้อมูลจำลอง</p><Link href="/support" className="credit-link">ติดต่อแอดมิน</Link><Link href="/line" className="credit-link">เชื่อมบัญชี LINE</Link></div></footer><nav className="mobile-nav" aria-label="เมนูบนมือถือ">{nav('/hotels', 'search', 'ค้นหา')}{nav('/me/vouchers', 'ticket', 'วอยเชอร์')}{nav(state?.me?.role === 'admin' ? '/admin' : '/merchant', state?.me?.role === 'admin' ? 'shield' : 'shop', state?.me?.role === 'admin' ? 'แอดมิน' : 'ผู้ขาย')}{nav(state?.me ? '/profile' : '/login', 'user', state?.me ? 'โปรไฟล์' : 'เข้าบัญชี')}</nav></>;
 }

@@ -143,7 +143,6 @@ export function Icon({ name, size = 20 }: {
     name: string;
     size?: number;
 }) { return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name] || paths.ticket}/></svg>; }
-export function Brand() { return <span className="brand"><img src="/mark.svg" width="37" height="37" alt=""/><span className="brand-words"><b>Let&apos;s Go <span>Ja</span></b><small>เลทส์โกจ้า</small></span></span>; }
 export function Badge({ status }: {
     status: string;
 }) { return <span className={`badge status-${status}`}>{statusText[status] || status}</span>; }

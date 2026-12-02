@@ -1,10 +1,14 @@
 # Cloudflare release ของ Let's Go Ja
 
-Production ปัจจุบันใช้ `https://letsgoja.app` บน Worker `letsgoja` รุ่น `d03e48f7-60d2-4d3d-be04-d2262673fc69` ตรวจหลังเผยแพร่วันที่ 2 ธันวาคม 2569 ผ่านทั้ง 10 รายการสำหรับหน้าเว็บและไฟล์ประกอบ Chrome แสดงโรงแรม 10 แห่ง และลิงก์ workers.dev เดิมพาไปที่เส้นทางเดิมบนโดเมนใหม่พร้อม query และ fragment ทดสอบล็อกอินด้วยบัญชีผู้ซื้อ DEMO อ่านสถานะผู้ซื้อ และออกจากระบบบนโดเมนใหม่ผ่านแล้ว
+วันที่ 2 ธันวาคม 2569 เวลา 23.36 น. Cloudflare เปิดใช้ Ticket Sunrise บน Worker `letsgoja` ที่ `https://letsgoja.app` เวอร์ชัน `96d512c3-dae5-4c1f-a696-d6c46f3e92c6` รับทราฟฟิก 100% ตรวจหน้า HTML, CSS, JavaScript และ RSC บนโดเมนจริงผ่านทั้ง 10 รายการ
+
+Chrome ที่ความกว้าง 390 และ 1440 พิกเซลแสดงโรงแรม 10 แห่ง เปิดหน้า checkout หลังเข้าสู่ระบบด้วยบัญชีผู้ซื้อ DEMO และออกจากระบบได้ สีปุ่มหลักและไฟล์โลโก้ favicon กับไอคอนมือถือบนเว็บจริงตรงกับชุด Ticket Sunrise การตรวจรอบนี้สิ้นสุดก่อนส่งคำสั่งซื้อ
+
+รุ่นก่อนหน้าใช้ `https://letsgoja.app` บน Worker `letsgoja` รุ่น `d03e48f7-60d2-4d3d-be04-d2262673fc69` ตรวจหลังเผยแพร่วันที่ 2 ธันวาคม 2569 ผ่านทั้ง 10 รายการสำหรับหน้าเว็บและไฟล์ประกอบ Chrome แสดงโรงแรม 10 แห่ง และลิงก์ workers.dev เดิมพาไปที่เส้นทางเดิมบนโดเมนใหม่พร้อม query และ fragment ทดสอบล็อกอินด้วยบัญชีผู้ซื้อ DEMO อ่านสถานะผู้ซื้อ และออกจากระบบบนโดเมนใหม่ผ่านแล้ว
 
 ปลายทางที่เจ้าของอนุมัติ: repository `phatchaya/letsgoja`, branch `main`, Cloudflare account `bbd83e5758fe344f363d14faea8dd836`, Worker `letsgoja`, Supabase Project Ref `nsuftclahdomrlhfkmmg` ใช้ OAuth ของ workspace นี้ที่ล็อกอินสำเร็จและยืนยัน account แล้ว ไม่ใช้ config ของ HelloWorld Go หรือสร้าง Worker จากชื่อ local/preview ที่เป็นตัวอย่าง
 
-โดเมนหลักคือ `https://letsgoja.app` เจ้าของผูก Custom Domain กับ Worker `letsgoja` ใน Production ผ่าน Cloudflare Dashboard แล้ว แอปใช้ `APP_ENV=production` และฐาน Production เดิม ส่วน Preview ยังรอ URL, Supabase และ Hyperdrive แยก **Cloudflare Builds ยังคงปิดอยู่**
+โดเมนหลักคือ `https://letsgoja.app` เจ้าของผูก Custom Domain กับ Worker `letsgoja` ใน Production ผ่าน Cloudflare Dashboard แล้ว แอปใช้ `APP_ENV=production` และฐาน Production เดิม ส่วน Preview ยังรอ URL, Supabase และ Hyperdrive แยก การเผยแพร่ครั้งก่อนบันทึกว่า Cloudflare Builds ปิดไว้ รุ่น Ticket Sunrise เผยแพร่ผ่าน Wrangler โดยตรง สิทธิ์ปัจจุบันอ่านสถานะ Builds API ไม่ได้ (HTTP 403)
 
 ## Build และ deploy ด้วย CLI
 
