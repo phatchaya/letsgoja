@@ -1,0 +1,2 @@
+import { defineConfig } from '@playwright/test';
+export default defineConfig({ testDir: './tests', testMatch: /.*\.spec\.ts/, fullyParallel: false, workers: 1, timeout: 180000, expect: { timeout: 15000 }, reporter: 'list', use: { baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001', headless: true, actionTimeout:15000, viewport: { width: 1440, height: 1000 }, launchOptions: { executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }, screenshot: 'only-on-failure' }, outputDir: '/tmp/letsgoja-playwright-results' });

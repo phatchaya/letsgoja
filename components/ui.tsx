@@ -1,0 +1,180 @@
+import Link from 'next/link';
+import { Children, cloneElement, isValidElement, type ReactNode, type ReactElement } from 'react';
+export type User = {
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    phone: string;
+    address: string;
+    avatar?: string;
+};
+export type Hotel = {
+    id: string;
+    name: string;
+    thai: string;
+    city: string;
+    area: string;
+    aliases: string;
+    description: string;
+    official: string;
+    img: string;
+    feature: string;
+};
+export type Offer = {
+    id: string;
+    hotelId: string;
+    storeId: string;
+    storeName: string;
+    status: string;
+    room: string;
+    price: number;
+    available: number;
+    quantity: number;
+    type: string;
+    nights: number;
+    guests: number;
+    breakfast: boolean;
+    weekend: boolean;
+    expires: string;
+    terms: string;
+    review: string;
+    reviewOwner: string;
+    source: string;
+    blackouts: string[];
+    mandatoryFees: number | null;
+    shippingFee: number;
+    children: string;
+    bookingNotice: string;
+    transfer: string;
+    comparison?: Record<string, unknown>;
+    reason?: string;
+};
+export type Store = {
+    id: string;
+    ownerId: string;
+    name: string;
+    type: string;
+    status: string;
+    bio: string;
+    reviewUrl: string;
+    reviewOwner: string;
+    coordinator: string;
+    source: string;
+    reason?: string;
+};
+export type Order = {
+    id: string;
+    offerId: string;
+    buyerId: string;
+    storeId: string;
+    status: string;
+    quantity: number;
+    unitPrice: number;
+    subtotal: number;
+    shippingFee: number;
+    total: number;
+    feeBps: number;
+    fee: number;
+    net: number;
+    expiresAt: string;
+    createdAt: string;
+    paidAt?: string;
+    receivedAt?: string;
+    snapshot: Offer & {
+        address?: string;
+    };
+    delivery?: {
+        tracking?: string;
+        carrier?: string;
+        codes?: string[];
+    };
+    address?: string;
+};
+export type Case = {
+    id: string;
+    orderId: string;
+    reason: string;
+    status: string;
+    resolution?: string;
+    resolutionReason?: string;
+    adminReason?: string;
+    createdAt: string;
+};
+export type AppState = {
+    me: User | null;
+    csrf: string | null;
+    hotels: Hotel[];
+    offers: Offer[];
+    stores: Store[];
+    orders: Order[];
+    cases: Case[];
+    notifications: {
+        id: string;
+        title?: string;
+        message?: string;
+        orderId?: string;
+        createdAt: string;
+    }[];
+    favorites: string[];
+    settings: {
+        feeBps: number;
+    };
+    admin?: {
+        users: User[];
+        rates: Record<string, unknown>[];
+        audit: Record<string, unknown>[];
+    };
+    config?: {
+        lineMode: string;
+        lineLiffId?: string;
+        addFriendUrl?: string;
+    };
+    rates?: Record<string, unknown>[];
+};
+export type Mutate = (action: string, input?: Record<string, unknown>) => Promise<any>;
+export const money = (v: number) => '฿' + ((v || 0) / 100).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+export const date = (v?: string) => v ? new Date(v).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' }) : '—';
+export const typeText = (o: Pick<Offer, 'type'>) => o.type === 'paper' ? 'ฉบับกระดาษ' : 'E-Voucher';
+export const statusText: Record<string, string> = { reserved: 'รอชำระเงิน', paid: 'ชำระแล้ว · รอร้านส่งมอบ', sent: 'ส่งแล้ว · รอยืนยันรับ', received: 'ได้รับวอยเชอร์แล้ว', cancelled: 'ยกเลิกแล้ว', expired: 'หมดเวลาชำระ', disputed: 'กำลังตรวจสอบปัญหา', refunded: 'คืนเงินจำลองแล้ว', approved: 'อนุมัติแล้ว', pending: 'รอตรวจสอบ', changes: 'กรุณาแก้ไข', paused: 'พักประกาศ', open: 'รอแอดมินตรวจสอบ', resolved: 'ปิดเคสแล้ว' };
+const paths: Record<string, string> = { chevron:'m6 9 6 6 6-6', sort:'M4 6h15M4 12h10M4 18h5m10-6v8m-3-3 3 3 3-3', search: 'M21 21l-5-5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0', pin: 'M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0', ticket: 'M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4V6ZM15 7v2m0 2v2m0 2v2', heart: 'M20.5 4.9a5.7 5.7 0 0 0-8.5 1.5 5.7 5.7 0 0 0-8.5-1.5c-3.2 3.1-2.5 7 .7 10.1l7.8 6 7.8-6c3.2-3.1 3.9-7 .7-10.1Z', bag: 'M4 7h16v14H4V7ZM8 9V6a4 4 0 0 1 8 0v3', shop: 'M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-4.5 2 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 3 10ZM10 20v-5h4v5', wallet: 'M20 8V4H6a3 3 0 0 0 0 6h15v10H5a2 2 0 0 1-2-2V7M21 13h-5v4h5', right: 'm9 5 7 7-7 7', users: 'M12 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM2 21v-2a7 7 0 0 1 14 0v2m2-16a3.5 3.5 0 0 1 0 6m1 3a5 5 0 0 1 3 5', user: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2', shield: 'm12 2 8 3v6c0 5-4 8.5-8 11-4-2.5-8-6-8-11V5Zm-3.5 9.5 2.5 2.5 5-5', check: 'm4 12 5 5L20 6', calendar: 'M3 5h18v16H3V5ZM7 3v4m10-4v4M3 11h18', bed: 'M3 18V7m0 8h18v5M3 18h18M7 15v-4h11a3 3 0 0 1 3 3v1', plus: 'M12 4v16M4 12h16', bell: 'M4 17h16c-2-3-2-4-2-8a6 6 0 0 0-12 0c0 4 0 5-2 8Zm6 3h4', close: 'm6 6 12 12M18 6 6 18', book: 'M3 4.5c4-1 6-.5 9 1.5 3-2 5-2.5 9-1.5V19c-4-1-7 0-9 1.5-2-1.5-5-2.5-9-1.5ZM12 6v14', grid: 'M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 0h7v7h-7v-7' };
+export function Icon({ name, size = 20 }: {
+    name: string;
+    size?: number;
+}) { return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name] || paths.ticket}/></svg>; }
+export function Brand() { return <span className="brand"><img src="/mark.svg" width="37" height="37" alt=""/><span className="brand-words"><b>Let&apos;s Go <span>Ja</span></b><small>เลทส์โกจ้า</small></span></span>; }
+export function Badge({ status }: {
+    status: string;
+}) { return <span className={`badge status-${status}`}>{statusText[status] || status}</span>; }
+export function Demo() { return <span className="demo-tag"><span />เงินและบัตรจำลอง</span>; }
+export function Empty({ title, body, href = '/hotels', label = 'ค้นหาโรงแรม' }: {
+    title: string;
+    body: string;
+    href?: string;
+    label?: string;
+}) { return <div className="empty"><Icon name="ticket" size={36}/><h3>{title}</h3><p>{body}</p><Link className="blue-button" href={href}>{label}</Link></div>; }
+export function Field({ label, children, className = '' }: {
+    label: string;
+    children: ReactNode;
+    className?: string;
+}) { return <label className={`field ${className}`}><span>{label}</span>{Children.map(children,child=>isValidElement(child)&&typeof child.type==='string'&&['input','select','textarea'].includes(child.type)?cloneElement(child as ReactElement<{'aria-label'?:string}>,{'aria-label':(child.props as {'aria-label'?:string})['aria-label']||label}):child)}</label>; }
+export function Head({ title, body, children }: {
+    title: string;
+    body?: string;
+    children?: ReactNode;
+}) { return <div className="page-head"><div><h1>{title}</h1>{body ? <p>{body}</p> : null}</div>{children}</div>; }
+export function Product({ offer, hotel, quantity }: {
+    offer: Offer;
+    hotel?: Hotel;
+    quantity?: number;
+}) { return <div className="product-cover">{hotel ? <img src={hotel.img} alt={hotel.name}/> : null}<div><span className="lead-kicker">{typeText(offer)}{quantity ? ` · ${quantity} ใบ` : ''}</span><h3>{hotel?.name || offer.hotelId}</h3><p>{offer.room} · {offer.nights} คืน · {offer.guests} คน</p><small>ขายโดย {offer.storeName}</small></div></div>; }
+export function Amount({ label, value, total = false }: {
+    label: string;
+    value: ReactNode;
+    total?: boolean;
+}) { return <div className={`amount ${total ? 'total' : ''}`}><span>{label}</span><strong>{value}</strong></div>; }
+export function AuthNeeded({ path }: {
+    path: string;
+}) { return <Empty title="เข้าสู่ระบบเพื่อดูข้อมูลของคุณ" body="บัญชีเดียวใช้ซื้อวอยเชอร์ ติดตามออเดอร์ และเชื่อม LINE ได้" href={'/login?returnTo=' + encodeURIComponent(path)} label="เข้าสู่ระบบ"/>; }
+export function safeReturn(value: string | null) { return value && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\') && !/[\u0000-\u001f\u007f]/.test(value) ? value : '/hotels'; }
+export function safeExternal(value?: string) { return value && /^https?:\/\//i.test(value) ? value : undefined; }

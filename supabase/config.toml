@@ -1,0 +1,50 @@
+# Local stack only. Never link this workspace to a hosted project.
+project_id = "letsgoja"
+
+[api]
+enabled = true
+port = 55421
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 55422
+shadow_port = 55420
+major_version = 17
+
+[db.pooler]
+enabled = false
+port = 55429
+
+[db.seed]
+enabled = false
+
+[studio]
+enabled = true
+port = 55423
+api_url = "http://127.0.0.1:55421"
+
+# Application sessions are independent of Supabase Auth.
+[auth]
+enabled = true
+site_url = "http://localhost:3001"
+additional_redirect_urls = []
+
+[realtime]
+enabled = false
+
+[storage]
+enabled = false
+
+[local_smtp]
+enabled = false
+port = 55424
+
+[analytics]
+enabled = false
+port = 55427
+
+[edge_runtime]
+enabled = false
+inspector_port = 55428

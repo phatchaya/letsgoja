@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The owner identified the existing production worker as letsgoja; cloud settings are unverified.
+  // The local build name is separate; the preview worker name remains an unverified example.
+  // Never create a second worker automatically from an example name.
+  "name": "letsgoja-local-build",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "env": {
+    "preview": {
+      "name": "letsgoja-preview",
+      "workers_dev": false,
+      "preview_urls": false,
+      "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "letsgoja-preview" }],
+      // Pending own APP URL, Supabase URL/key, DATABASE_URL and SESSION_SECRET.
+      // Runtime values must match the explicit preview build inputs.
+      "vars": { "APP_ENV": "preview", "LINE_MODE": "disabled", "PAYMENTS_MODE": "simulated" }
+    },
+    "production": {
+      "name": "letsgoja",
+      "workers_dev": false,
+      "preview_urls": false,
+      "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "letsgoja" }],
+      // No route, DNS, account ID, resources, credentials or deployment are created.
+      "vars": {
+        "APP_ENV": "production",
+        "NEXT_PUBLIC_APP_URL": "https://letsgoja.com",
+        "NEXT_PUBLIC_SUPABASE_URL": "https://nsuftclahdomrlhfkmmg.supabase.co",
+        "SUPABASE_PROJECT_REF": "nsuftclahdomrlhfkmmg",
+        "LINE_MODE": "disabled",
+        "PAYMENTS_MODE": "simulated"
+      }
+    }
+  }
+}

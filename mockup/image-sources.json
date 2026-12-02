@@ -1,0 +1,46 @@
+{
+  "movenpick": {
+    "sourcePage": "https://www.movenpickpattayanajomtien.com/",
+    "imageUrl": "https://www.movenpickpattayanajomtien.com/wp-content/uploads/sites/145/2025/07/Movenpick-Pattaya_Home-Page_3.jpg"
+  },
+  "amari-phuket": {
+    "sourcePage": "https://www.amari.com/phuket",
+    "imageUrl": "https://media.onyx-hospitality.com/-/media/project/amari/common/property/phuket/index/highlight_location.jpg?mw=1520&rev=c6ba5b1f92284fdc8bbcfdeefac1cb85&hash=D74A6FA755471DE0C51AF24B13681963"
+  },
+  "salil": {
+    "sourcePage": "https://thesalilriverside.com/wellness/swimming-pool/",
+    "imageUrl": "https://thesalilriverside.com/wp-content/uploads/2026/09/messageImage_1789469084751.jpg"
+  },
+  "amari-huahin": {
+    "sourcePage": "https://www.amari.com/huahin",
+    "imageUrl": "https://media.onyx-hospitality.com/-/media/project/amari/common/property/huahin/hotel_4share.jpg?w=1200&rev=9f379c59b85d4d01b1e9f163a7c4e604&hash=9AB8D90E1FBD11A5E7B46B8AC8BBCFD8"
+  },
+  "amari-pattaya": {
+    "sourcePage": "https://www.amari.com/pattaya",
+    "imageUrl": "https://media.onyx-hospitality.com/-/media/project/amari/common/property/pattaya/index/intro-1.jpg?w=800&rev=6298faae2d1a413a889250acf2ab38b0&hash=424B660D24B2C99BDE2EF7EBB76D2672"
+  },
+  "amari-bangsaen": {
+    "sourcePage": "https://www.amari.com/bangsaen",
+    "imageUrl": "https://media.onyx-hospitality.com/-/media/project/amari/common/property/bangsaen/index/highlight_location.jpg?mw=1520&rev=-1&hash=B1E3F9F583750A37D210349ABEB90D4C"
+  },
+  "horizon": {
+    "sourcePage": "https://www.horizonvillage.net/",
+    "imageUrl": "https://www.horizonvillage.net/images/6394x1100x500.jpg"
+  },
+  "pullman-phuket": {
+    "sourcePage": "https://www.pullmanphuketarcadia.com/",
+    "imageUrl": "https://d2e5ushqwiltxm.cloudfront.net/wp-content/uploads/sites/65/2026/08/10102714/pullman-phuket-arcadia-naithon-beach-phuket-aerial-view-resort-naithon-beach-30012022-2.jpg"
+  },
+  "sofitel-krabi": {
+    "sourcePage": "https://www.sofitelkrabiphokeethra.com/",
+    "imageUrl": "https://d2e5ushqwiltxm.cloudfront.net/wp-content/uploads/sites/32/2026/04/06083602/Luxury-Beachfront-Resort-in-Krabi-Sofitel-1500x690.jpg"
+  },
+  "amari-samui": {
+    "sourcePage": "https://www.amari.com/koh-samui",
+    "imageUrl": "https://media.onyx-hospitality.com/-/media/project/amari/common/property/koh-samui/hotel_4share.jpg?w=1200&rev=56fb48b60676492da6fa05ad98bf66a3&hash=02A4FA11AC0280179309F7C208B43F36"
+  },
+  "hero": {
+    "sourcePage": "https://www.pullmanphuketarcadia.com/",
+    "imageUrl": "https://d2e5ushqwiltxm.cloudfront.net/wp-content/uploads/sites/65/2020/02/28053851/Phuket-Resort-Aerial.jpg"
+  }
+}
