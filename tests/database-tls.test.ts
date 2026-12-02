@@ -21,7 +21,7 @@ const project = 'nsuftclahdomrlhfkmmg';
 const hostname = 'aws-0-ap-northeast-1.pooler.supabase.com';
 function productionEnvironment(sslmode?: string) {
   Object.assign(process.env, {
-    APP_ENV: 'production', NEXT_PUBLIC_APP_URL: 'https://letsgoja.com',
+    APP_ENV: 'production', NEXT_PUBLIC_APP_URL: 'https://letsgoja.app',
     NEXT_PUBLIC_SUPABASE_URL: `https://${project}.supabase.co`,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_example',
     DATABASE_URL: `postgresql://postgres.${project}:example@${hostname}:6543/postgres${sslmode ? `?sslmode=${sslmode}` : ''}`,

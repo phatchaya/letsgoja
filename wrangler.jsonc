@@ -24,7 +24,7 @@
     "production": {
       "name": "letsgoja",
       "account_id": "bbd83e5758fe344f363d14faea8dd836",
-      // Owner approved this Worker's issued URL until letsgoja.com DNS is ready.
+      // Keep the existing workers.dev hostname available for bookmarked links.
       "workers_dev": true,
       "preview_urls": false,
       "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
@@ -33,7 +33,7 @@
       // Preserve the existing domain; no DNS/route or other resource is created here.
       "vars": {
         "APP_ENV": "production",
-        "NEXT_PUBLIC_APP_URL": "https://letsgoja.helloworld-go-official.workers.dev",
+        "NEXT_PUBLIC_APP_URL": "https://letsgoja.app",
         "NEXT_PUBLIC_SUPABASE_URL": "https://nsuftclahdomrlhfkmmg.supabase.co",
         "SUPABASE_PROJECT_REF": "nsuftclahdomrlhfkmmg",
         "LINE_MODE": "disabled",

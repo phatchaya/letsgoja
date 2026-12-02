@@ -8,9 +8,11 @@ import vm from 'node:vm';
 import type {PoolClient} from 'pg';
 import {tx} from '../lib/db';
 import {hashPassword,verifyPassword} from '../lib/security';
-import {validateEnvironment,PRODUCTION_PROJECT_REF} from '../lib/env-schema.mjs';
+import {validateEnvironment,PRODUCTION_APP_ORIGIN,PRODUCTION_PROJECT_REF} from '../lib/env-schema.mjs';
 
-export const WEB_DEMO_ORIGIN='https://letsgoja.helloworld-go-official.workers.dev';
+export const WEB_DEMO_ORIGIN=PRODUCTION_APP_ORIGIN;
+// This field records where credentials were issued; it is never a request destination.
+const manifestOrigins = new Set([WEB_DEMO_ORIGIN, 'https://letsgoja.helloworld-go-official.workers.dev']);
 export const WEB_DEMO_PRIVATE_FILE='.wrangler/production-test-accounts.json';
 const projectRoot=fileURLToPath(new URL('..',import.meta.url));
 export const DEMO_NOTICE='[DEMO / ข้อมูลสาธิต] ไม่มีสิทธิ์เข้าพักจริง ใช้ทดสอบระบบเท่านั้น ชำระเงินและยอดขายเป็นข้อมูลจำลอง';
@@ -44,7 +46,7 @@ export function assertSeedTarget(values:Record<string,string|undefined>,args:str
 
 function validateManifest(value:unknown):PrivateAccounts{
   const data=value as PrivateAccounts;
-  if(!data||data.version!==1||data.projectRef!==PRODUCTION_PROJECT_REF||data.origin!==WEB_DEMO_ORIGIN||!Array.isArray(data.accounts)||data.accounts.length!==accountDefinitions.length)throw new WebDemoError('Private account file has an invalid demo identity or project.');
+  if(!data||data.version!==1||data.projectRef!==PRODUCTION_PROJECT_REF||!manifestOrigins.has(data.origin)||!Array.isArray(data.accounts)||data.accounts.length!==accountDefinitions.length)throw new WebDemoError('Private account file has an invalid demo identity or project.');
   for(const definition of accountDefinitions){
     const matches=data.accounts.filter(a=>a.key===definition.key);
     const a=matches[0];

@@ -1,6 +1,6 @@
 // Read-only production frontend regression: API success alone missed Worker 1102.
 // No environment files, private accounts, cookies, or mutation endpoints are used.
-const origin = 'https://letsgoja.helloworld-go-official.workers.dev';
+import { PRODUCTION_APP_ORIGIN as origin } from '../lib/env-schema.mjs';
 const pagePaths = ['/', '/hotels', '/login', '/hotels/webdemo-movenpick', '/offers/webdemo-movenpick-1', '/orders/read-only-smoke'];
 let checks = 0;
 let failures = 0;

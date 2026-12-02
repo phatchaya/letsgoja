@@ -67,9 +67,9 @@ test("preview API and database must identify the same separate project", () => {
 });
 
 test("production requires the planned app host and designated project", () => {
-  const production = { ...preview, APP_ENV: "production", NEXT_PUBLIC_APP_URL: "https://letsgoja.com", NEXT_PUBLIC_SUPABASE_URL: `https://${productionRef}.supabase.co`, DATABASE_URL: `postgresql://postgres.${productionRef}:secret@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres` };
+  const production = { ...preview, APP_ENV: "production", NEXT_PUBLIC_APP_URL: "https://letsgoja.app", NEXT_PUBLIC_SUPABASE_URL: `https://${productionRef}.supabase.co`, DATABASE_URL: `postgresql://postgres.${productionRef}:secret@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres` };
   assert.equal(validateEnvironment(production).appEnv, "production");
-  assert.throws(() => validateEnvironment({ ...production, NEXT_PUBLIC_APP_URL: "https://other.example.com" }), /letsgoja.com/);
+  assert.throws(() => validateEnvironment({ ...production, NEXT_PUBLIC_APP_URL: "https://other.example.com" }), /letsgoja.app/);
   assert.throws(() => validateEnvironment({ ...production, NEXT_PUBLIC_SUPABASE_URL: preview.NEXT_PUBLIC_SUPABASE_URL }), /production/i);
   assert.throws(() => validateEnvironment({ ...production, LINE_MODE: "mock" }), /LINE_MODE/);
 });

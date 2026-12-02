@@ -11,7 +11,7 @@ type HttpResult={status:number;data:any};
 function check(condition:unknown,message:string):asserts condition{if(!condition)throw new WebDemoError(message);}
 export function assertSmokeTarget(values:Record<string,string|undefined>,args:string[]){
   check(values.APP_ENV==='production','HTTP smoke requires APP_ENV=production.');
-  check(values.NEXT_PUBLIC_APP_URL===WEB_DEMO_ORIGIN,'HTTP smoke requires the exact approved Worker origin.');
+  check(values.NEXT_PUBLIC_APP_URL===WEB_DEMO_ORIGIN,'HTTP smoke requires the canonical production origin.');
   check(values.SUPABASE_PROJECT_REF===PRODUCTION_PROJECT_REF,'HTTP smoke requires the designated production project.');
   check(values.PAYMENTS_MODE==='simulated','HTTP smoke requires PAYMENTS_MODE=simulated.');
   check(args.includes('--confirm-production-web-demo-test'),'Add --confirm-production-web-demo-test to explicitly authorize demo-only HTTP reservations, simulated payment, delivery and receipt.');

@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | local | `http://localhost:3001` หรือพอร์ตถัดไปที่ว่าง | API `127.0.0.1:55421`, PostgreSQL `127.0.0.1:55422`, Studio `localhost:55423` | โปรเจกต์ CLI `letsgoja` ใน workspace นี้ |
 | preview | รอ URL แยก | รอโปรเจกต์และ publishable key แยก | ไม่เติมด้วย production; ขาดค่าแล้วหยุดเฉพาะคำสั่ง preview |
-| production | `https://letsgoja.helloworld-go-official.workers.dev` ชั่วคราวตามอนุมัติ | `https://nsuftclahdomrlhfkmmg.supabase.co` | เผยแพร่แล้ว; API และซื้อขายจำลองครบเส้นทางผ่าน; letsgoja.com รอ DNS |
+| production | `https://letsgoja.app` | `https://nsuftclahdomrlhfkmmg.supabase.co` | Cloudflare ผูกโดเมนกับ Worker `letsgoja` แล้ว |
 
 ## เปิดในเครื่อง
 
@@ -34,7 +34,7 @@ node --env-file=.env.preview.build scripts/run-next.mjs build
 node --env-file=.env.preview.build scripts/cloudflare-build.mjs
 ```
 
-ถ้ารัน `APP_ENV=preview npm run build` โดยยังไม่เติมค่าจะหยุดก่อน Next เริ่มคอมไพล์ local ยังทำงานได้ตามเดิม Guard ปฏิเสธ production ref ทั้งใน API URL, direct database host และ pooler username `postgres.<project-ref>` รวมถึง `SUPABASE_PROJECT_REF` และปฏิเสธ app host ของ Production ทั้ง `letsgoja.com` และ Worker URL ชั่วคราว การตรวจ environment ทำก่อนเปิด connection หรืออ่าน binding; preview API กับ database ต้องเป็นโปรเจกต์เดียวกันที่แยกจาก production
+ถ้ารัน `APP_ENV=preview npm run build` โดยยังไม่เติมค่าจะหยุดก่อน Next เริ่มคอมไพล์ local ยังทำงานได้ตามเดิม Guard ปฏิเสธ production ref ทั้งใน API URL, direct database host และ pooler username `postgres.<project-ref>` รวมถึง `SUPABASE_PROJECT_REF` และปฏิเสธ app host ของ Production รวมถึง `letsgoja.app`, Worker URL เดิม และ `letsgoja.com` ซึ่งเคยสำรองไว้ การตรวจ environment ทำก่อนเปิด connection หรืออ่าน binding; preview API กับ database ต้องเป็นโปรเจกต์เดียวกันที่แยกจาก production
 
 ## Session, LINE และการชำระ
 
@@ -46,11 +46,11 @@ node --env-file=.env.preview.build scripts/cloudflare-build.mjs
 
 ใช้ OpenNext + `nodejs_compat`, bundle `.open-next/worker.js`, asset binding `ASSETS` และ `WORKER_SELF_REFERENCE` ที่ชี้ Worker `letsgoja` ใน account `bbd83e5758fe344f363d14faea8dd836` OAuth ของ workspace นี้สำเร็จแล้ว และยังปิด Cloudflare Builds ไว้ ชื่อ `letsgoja-local-build` ใช้เฉพาะ build ในเครื่อง; `letsgoja-preview` ยังไม่ยืนยัน ห้ามสร้าง Worker ใหม่จากชื่อตัวอย่างหรือใช้ config ของโปรเจกต์อื่น
 
-Production ใช้ `APP_ENV=production` และ `NEXT_PUBLIC_APP_URL=https://letsgoja.helloworld-go-official.workers.dev` ตามอนุมัติชั่วคราว `workers_dev=true` เฉพาะ production, `preview_urls=false` โดเมน `https://letsgoja.com` ยังรอ DNS Guard อนุญาตเพียงสอง origin นี้สำหรับ Production; ไม่อนุญาต Worker ข้างเคียงหรือ account อื่น การล็อกอินและ CSRF ตรวจ Origin ให้ตรงกับ URL ที่เลือก เมื่อย้ายโดเมนต้อง build และตั้ง runtime URL ให้ตรงกันอีกครั้ง
+Production ใช้ `APP_ENV=production` และ `NEXT_PUBLIC_APP_URL=https://letsgoja.app` ทั้งตอน build และ runtime การตรวจ Origin สำหรับล็อกอินและ CSRF ใช้ URL นี้ คุกกี้ session ผูกกับ host ผู้ที่เคยล็อกอินผ่าน workers.dev จึงต้องเข้าสู่ระบบอีกครั้งบนโดเมนใหม่
 
 Workers อ่าน `LETSGOJA_DB` จาก OpenNext request context เท่านั้น โดยชี้ Hyperdrive `letsgoja-postgres` ID `8460a0617ec34fe698881512a619f675` ต้นทางเป็น Supabase ของโปรเจกต์นี้ ใช้ `verify-full` กับ public Supabase CA, ปิด query cache และกำหนด origin connection limit 10 หากไม่มี binding จะหยุดโดยไม่ fallback ไป direct database และไม่ใช้ socket ข้าม request ส่วน Node ใช้ direct PostgreSQL พร้อม CA และตรวจ certificate/hostname; local ไม่ใช้ TLS
 
-`.env.production` และ runtime secrets ของ Worker ตั้งครบแล้ว ตรวจ PostgreSQL แบบ read-only ผ่าน TLS และอ่านได้ 21 ตาราง workerd ในเครื่องและ API บน URL จริงได้ 200 สามครั้งต่อเนื่อง เผยแพร่ version `5ba49437-59c1-4974-a155-053ae5f5a4f3` และทดสอบ login/logout, ซื้อขายจำลอง, ledger และการแย่งใบสุดท้ายผ่านแล้ว หน้าเว็บใช้ client-only wrapper เพื่อลด CPU ระหว่าง SSR ตรวจ HTML 6 เส้นทางและ RSC ได้ 200 ดูหลักฐานในคู่มือ release
+`.env.production` และ runtime secrets ของ Worker ตั้งครบแล้ว ตรวจ PostgreSQL แบบ read-only ผ่าน TLS และอ่านได้ 21 ตาราง workerd ในเครื่องและ API บน URL จริงได้ 200 สามครั้งต่อเนื่อง ก่อนเปลี่ยนโดเมน เคยเผยแพร่บน workers.dev ด้วย version `5ba49437-59c1-4974-a155-053ae5f5a4f3` และทดสอบ login/logout, ซื้อขายจำลอง, ledger และการแย่งใบสุดท้ายผ่านแล้ว หน้าเว็บใช้ client-only wrapper เพื่อลด CPU ระหว่าง SSR ตรวจ HTML 6 เส้นทางและ RSC ได้ 200 ดูหลักฐานในคู่มือ release
 
 แยก build ของ preview/production เพราะ `NEXT_PUBLIC_*` ถูกฝังตอน build ใช้ไฟล์ build ที่มีค่าสาธารณะและ `DATABASE_URL`/`SESSION_SECRET` แบบ sentinel แทนค่าลับจริง ตาม [คู่มือ release](cloudflare-release.md) ตัวเปิด OpenNext ปิด env extractor ที่อ่าน dotenv ซ้ำ จากนั้นลบสำเนา dotenv ใน artifact และยืนยัน fallback ว่าง `npm run cf:build` ทำเฉพาะ build/ตรวจ artifact ไม่ login, migrate หรือ deploy
 

@@ -31,7 +31,7 @@ const directHost = 'aws-0-ap-northeast-1.pooler.supabase.com';
 const hyperdriveUrl = 'postgresql://hyperdrive:example@hyperdrive.local:5432/postgres';
 function setup(runtime: 'worker' | 'node', binding?: unknown) {
   Object.assign(process.env, {
-    APP_ENV: 'production', NEXT_PUBLIC_APP_URL: 'https://letsgoja.helloworld-go-official.workers.dev',
+    APP_ENV: 'production', NEXT_PUBLIC_APP_URL: 'https://letsgoja.app',
     NEXT_PUBLIC_SUPABASE_URL: 'https://nsuftclahdomrlhfkmmg.supabase.co',
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_example',
     DATABASE_URL: `postgresql://postgres.nsuftclahdomrlhfkmmg:example@${directHost}:6543/postgres`,

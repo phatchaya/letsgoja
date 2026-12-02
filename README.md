@@ -68,13 +68,13 @@ npm run dev
 | --- | --- | --- | --- |
 | local | http://localhost:3001 หรือ URL ใน terminal | CLI letsgoja; API127.0.0.1:55421, DB55422 | ในเครื่องเท่านั้น |
 | preview | รอ Preview URL จริง | รอโปรเจกต์ทดสอบ/Preview Branch แยก | รอตั้งค่า |
-| production | https://letsgoja.helloworld-go-official.workers.dev (URL ชั่วคราวที่อนุมัติ) | nsuftclahdomrlhfkmmg.supabase.co | เผยแพร่แล้ว; API และซื้อขายจำลองครบเส้นทางผ่าน |
+| production | https://letsgoja.app | nsuftclahdomrlhfkmmg.supabase.co | Cloudflare ผูกโดเมนกับ Worker `letsgoja` แล้ว |
 
 ดู [docs/environments.md](docs/environments.md) สำหรับตำแหน่งกรอกค่า `APP_ENV` เลือกชุดโดยตรง; `NODE_ENV=production` ใช้กับ preview ได้ แยก frontend `NEXT_PUBLIC_APP_URL`, API `NEXT_PUBLIC_SUPABASE_URL`, publishable key และ server `DATABASE_URL` ซึ่งต้องเป็นโปรเจกต์เดียวกัน Guard บล็อก production ref ใน local/preview ทั้ง API URL และ direct/pooler database URL
 
 บน Cloudflare ต้องกำหนด `NEXT_PUBLIC_*` แยกชุด **ก่อน build** ให้ตรง runtime ใช้ค่าฝั่ง server แบบ sentinel สำหรับ build; เก็บ `DATABASE_URL`/`SESSION_SECRET` จริงเฉพาะ runtime secrets ของ Worker ใช้ OpenNext Workers + `nodejs_compat` และ binding `LETSGOJA_DB` ของ Hyperdrive `letsgoja-postgres` ที่ตรวจ TLS ต้นทางแบบ `verify-full`, ปิด cache และจำกัด origin connections ที่ 10 ดู [คำสั่ง build/deploy](docs/cloudflare-release.md)
 
-ปลายทางคือ Supabase ref **nsuftclahdomrlhfkmmg** และ Worker **letsgoja** ใน account ที่ยืนยันแล้ว OAuth ของ workspace นี้สำเร็จ โดเมน **letsgoja.com** ยังรอ DNS จึงเผยแพร่ URL ของ Worker ข้างต้นด้วย `APP_ENV=production` ตามอนุมัติ โดยยังปิด Cloudflare Builds ไว้ `/api/state` บนเว็บจริงได้ 200 สามครั้งต่อเนื่อง และทดสอบซื้อขายจำลองพร้อมบัญชีแยกผ่านแล้ว
+ปลายทางคือ Supabase ref **nsuftclahdomrlhfkmmg** และ Worker **letsgoja** ใน account ที่ยืนยันแล้ว OAuth ของ workspace นี้สำเร็จ ตั้ง `NEXT_PUBLIC_APP_URL=https://letsgoja.app` ทั้งก่อน build และใน runtime เพื่อให้การเข้าสู่ระบบและการซื้อขายใช้ origin เดียวกัน
 
 Production มีข้อมูลสาธิตแยกจาก local: 8 บัญชี, 10 โรงแรม, 24 ประกาศ และวอยเชอร์เริ่มต้น 49 ใบ Seed สองครั้งยืนยันว่าไม่สร้างรายการซ้ำ ข้อมูลมีป้าย DEMO และไม่ให้สิทธิเข้าพักจริง ข้อมูลเข้าถึงถูกสุ่มแยกแต่ละบัญชีและเก็บใน `.wrangler/production-test-accounts.json` สิทธิ์ `0600` ไม่เข้า Git ดู [ผลตรวจ Production](docs/production-migration.md)
 
@@ -97,7 +97,9 @@ Browser tests ใช้ Chrome บน Mac `/Applications/Google Chrome.app/Conte
 แอปใช้ scrypt และ HttpOnly session ของตนเอง ไม่ใช้ Supabase Auth จึงไม่มี Auth callback ข้าม environment บัตรส่วนตัวตรวจเจ้าของบน server ไม่วางใน public ก่อนเปิดรับธุรกรรมจริงยังต้องทดสอบ LINE iOS/Android ผู้รับชำระจริง และสิทธิ์รูปภาพเชิงพาณิชย์ตาม `NOTICES.txt`
 
 
-## ผลตรวจที่ยืนยันแล้ว 2 ธันวาคม 2569
+## ผลทดสอบรอบก่อนเปลี่ยนโดเมน 2 ธันวาคม 2569
+
+ผลฝั่งคลาวด์ในตารางนี้ทดสอบผ่าน `https://letsgoja.helloworld-go-official.workers.dev`
 
 | รายการ | ผล |
 | --- | --- |
@@ -117,4 +119,4 @@ Browser tests ใช้ Chrome บน Mac `/Applications/Google Chrome.app/Conte
 
 Local app ที่ส่งมอบ: http://localhost:3001 — Supabase API http://127.0.0.1:55421 (CLI project letsgoja)
 
-Production ref `nsuftclahdomrlhfkmmg` มี 21 ตาราง เปิด RLS ครบ และมีข้อมูล DEMO ตามอนุมัติแล้ว เผยแพร่ Worker version `5ba49437-59c1-4974-a155-053ae5f5a4f3` แก้หน้าเว็บที่เกิน CPU ระหว่าง SSR ด้วย client-only wrapper ตรวจ HTML 6 เส้นทางและ RSC ได้ 200 และทดสอบธุรกรรมจำลองบนรุ่นนี้ซ้ำผ่านแล้ว DNS ของ `letsgoja.com`, Preview URL/ฐาน preview, LINE channel จริงบน iOS/Android และการรับชำระเงินจริงยังไม่พร้อม รอบนี้ยังไม่ได้ตรวจภาพในเบราเซอร์ ดูรายละเอียดใน [คู่มือ release](docs/cloudflare-release.md)
+Production ref `nsuftclahdomrlhfkmmg` มี 21 ตาราง เปิด RLS ครบ และมีข้อมูล DEMO ตามอนุมัติแล้ว เผยแพร่ Worker version `5ba49437-59c1-4974-a155-053ae5f5a4f3` แก้หน้าเว็บที่เกิน CPU ระหว่าง SSR ด้วย client-only wrapper ตรวจ HTML 6 เส้นทางและ RSC ได้ 200 และทดสอบธุรกรรมจำลองบนรุ่นนี้ซ้ำผ่านแล้ว Preview URL/ฐาน preview, LINE channel จริงบน iOS/Android และการรับชำระเงินจริงยังไม่พร้อม รอบนี้ยังไม่ได้ตรวจภาพในเบราเซอร์ ดูรายละเอียดใน [คู่มือ release](docs/cloudflare-release.md)

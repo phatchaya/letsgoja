@@ -7,7 +7,7 @@ import {assertSeedTarget,buildWebDemoCatalog,ensurePrivateAccounts,readPrivateAc
 import {verifyPassword,hashPassword} from '../lib/security';
 import {assertSmokeTarget,DemoHttpSession} from '../scripts/test-web-demo';
 
-const production={APP_ENV:'production',NEXT_PUBLIC_APP_URL:'https://letsgoja.helloworld-go-official.workers.dev',NEXT_PUBLIC_SUPABASE_URL:'https://nsuftclahdomrlhfkmmg.supabase.co',NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_example',DATABASE_URL:'postgresql://postgres:example@db.nsuftclahdomrlhfkmmg.supabase.co:5432/postgres',SUPABASE_PROJECT_REF:'nsuftclahdomrlhfkmmg',SESSION_SECRET:'test-only-secret-with-at-least-32-characters',LINE_MODE:'disabled',PAYMENTS_MODE:'simulated'};
+const production={APP_ENV:'production',NEXT_PUBLIC_APP_URL:'https://letsgoja.app',NEXT_PUBLIC_SUPABASE_URL:'https://nsuftclahdomrlhfkmmg.supabase.co',NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_example',DATABASE_URL:'postgresql://postgres:example@db.nsuftclahdomrlhfkmmg.supabase.co:5432/postgres',SUPABASE_PROJECT_REF:'nsuftclahdomrlhfkmmg',SESSION_SECRET:'test-only-secret-with-at-least-32-characters',LINE_MODE:'disabled',PAYMENTS_MODE:'simulated'};
 
 test('production seed requires the designated project and explicit confirmation before any I/O',()=>{
   assert.throws(()=>assertSeedTarget(production,[]),/confirm-production-web-demo/);
@@ -50,6 +50,22 @@ test('missing credentials for existing accounts stop instead of changing product
   assert.equal(await readPrivateAccounts(root),null);
 });
 
+test('accounts issued at the previous Worker URL are read for the same project only',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'letsgoja-web-demo-cutover-'));
+  const manifest=await ensurePrivateAccounts([],root);
+  const path=join(root,'.wrangler/production-test-accounts.json');
+  assert.equal(manifest.origin,'https://letsgoja.app');
+  const previousOrigin='https://letsgoja.helloworld-go-official.workers.dev';
+  const legacy={...manifest,origin:previousOrigin};
+  await writeFile(path,JSON.stringify(legacy));
+  assert.deepEqual((await readPrivateAccounts(root))?.accounts,manifest.accounts);
+  assert.throws(()=>assertSmokeTarget({...production,NEXT_PUBLIC_APP_URL:previousOrigin},['--confirm-production-web-demo-test']),/canonical production origin/);
+  for(const invalid of [{...legacy,projectRef:'anotherproject'},{...legacy,origin:'https://wrong.example'}]){
+    await writeFile(path,JSON.stringify(invalid));
+    await assert.rejects(readPrivateAccounts(root),/identity or project/);
+  }
+});
+
 test('private account reader refuses exposed permissions and an unrelated account identity',async()=>{
   const root=await mkdtemp(join(tmpdir(),'letsgoja-web-demo-invalid-'));
   const manifest=await ensurePrivateAccounts([],root),path=join(root,'.wrangler/production-test-accounts.json');
@@ -64,7 +80,7 @@ test('private account reader refuses exposed permissions and an unrelated accoun
 test('HTTP smoke refuses another origin, environment or missing explicit mutation confirmation',()=>{
   assert.throws(()=>assertSmokeTarget(production,[]),/confirm-production-web-demo-test/);
   assert.throws(()=>assertSmokeTarget({...production,APP_ENV:'preview'},['--confirm-production-web-demo-test']),/APP_ENV=production/);
-  assert.throws(()=>assertSmokeTarget({...production,NEXT_PUBLIC_APP_URL:'https://letsgoja.com'},['--confirm-production-web-demo-test']),/exact approved Worker origin/);
+  assert.throws(()=>assertSmokeTarget({...production,NEXT_PUBLIC_APP_URL:'https://letsgoja.com'},['--confirm-production-web-demo-test']),/canonical production origin/);
   assert.throws(()=>assertSmokeTarget({...production,SUPABASE_PROJECT_REF:'anotherproject'},['--confirm-production-web-demo-test']),/designated production project/);
   assert.doesNotThrow(()=>assertSmokeTarget(production,['--confirm-production-web-demo-test']));
 });
@@ -74,14 +90,14 @@ test('HTTP session sends the captured Secure session cookie and CSRF with the ex
   let stage=0;
   const transport:typeof fetch=async(input,init)=>{
     const url=String(input),headers=new Headers(init?.headers);
-    assert.equal(new URL(url).origin,'https://letsgoja.helloworld-go-official.workers.dev');
+    assert.equal(new URL(url).origin,'https://letsgoja.app');
     assert.equal(init?.redirect,'error');
     if(stage++===0){
-      assert.equal(headers.get('origin'),'https://letsgoja.helloworld-go-official.workers.dev');
+      assert.equal(headers.get('origin'),'https://letsgoja.app');
       return Response.json({me:definition,csrf},{headers:{'set-cookie':`letsgoja_session=${token}; Path=/; Secure; HttpOnly; SameSite=Lax`}});
     }
     assert.equal(headers.get('cookie'),'letsgoja_session='+token);
-    assert.equal(headers.get('origin'),'https://letsgoja.helloworld-go-official.workers.dev');
+    assert.equal(headers.get('origin'),'https://letsgoja.app');
     assert.equal(headers.get('x-csrf-token'),csrf);
     return Response.json({result:{status:'cancelled'}});
   };

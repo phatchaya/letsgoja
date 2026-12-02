@@ -23,7 +23,7 @@ after(() => { mock.restoreAll(); });
 function setup(appEnv: 'production' | 'local' = 'production') {
   Object.assign(process.env, {
     APP_ENV: appEnv,
-    NEXT_PUBLIC_APP_URL: appEnv === 'local' ? 'http://localhost:3001' : 'https://letsgoja.com',
+    NEXT_PUBLIC_APP_URL: appEnv === 'local' ? 'http://localhost:3001' : 'https://letsgoja.app',
     NEXT_PUBLIC_SUPABASE_URL: appEnv === 'local' ? 'http://127.0.0.1:55421' : 'https://nsuftclahdomrlhfkmmg.supabase.co',
     DATABASE_URL: appEnv === 'local' ? 'postgresql://postgres:example@127.0.0.1:55422/postgres' : 'postgresql://postgres.nsuftclahdomrlhfkmmg:example@aws-0-ap-northeast-1.pooler.supabase.com:6543/postgres',
     SUPABASE_PROJECT_REF: appEnv === 'local' ? 'letsgoja' : 'nsuftclahdomrlhfkmmg',

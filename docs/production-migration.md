@@ -1,6 +1,6 @@
 # ผลตรวจ Supabase Production — 2 ธันวาคม 2569
 
-ปลายทาง: โปรเจกต์ `letsgoja`, Project Ref `nsuftclahdomrlhfkmmg`, API `https://nsuftclahdomrlhfkmmg.supabase.co` ฐานข้อมูล Production มี schema และข้อมูล DEMO ตามอนุมัติแล้ว ตรวจการเชื่อมต่อจริงผ่าน TLS และ Hyperdrive แล้ว แอปเผยแพร่และทดสอบซื้อขายจำลองบนคลาวด์ผ่าน ดูผลใน [คู่มือ release](cloudflare-release.md)
+ปลายทาง: โปรเจกต์ `letsgoja`, Project Ref `nsuftclahdomrlhfkmmg`, API `https://nsuftclahdomrlhfkmmg.supabase.co` ฐานข้อมูล Production มี schema และข้อมูล DEMO ตามอนุมัติแล้ว ตรวจการเชื่อมต่อจริงผ่าน TLS และ Hyperdrive แล้ว ก่อนเปลี่ยนโดเมน แอปทดสอบซื้อขายจำลองบน workers.dev ผ่าน ดูผลใน [คู่มือ release](cloudflare-release.md)
 
 ก่อนรันพบ public tables 0 ตาราง และไม่มีชื่อ relation ชนกับ migration ใช้ source `supabase/migrations/202612020001_marketplace.sql` ใน transaction พร้อม collision guard, lock timeout, statement timeout และ advisory lock เพิ่ม `app_migrations` เพื่อบันทึก version โดยไม่เปลี่ยนประวัติ migration ของ Supabase CLI
 
@@ -41,7 +41,9 @@
 
 ## สถานะเผยแพร่
 
-OAuth เฉพาะ workspace นี้สำเร็จและยืนยัน account ของ Worker `letsgoja` แล้ว Cloudflare Builds ยังปิดอยู่ โดเมน `letsgoja.com` รอ DNS จึงเผยแพร่ `https://letsgoja.helloworld-go-official.workers.dev` เป็น Production ชั่วคราวด้วย `APP_ENV=production` ตามอนุมัติแล้ว Preview ยังรอ URL และฐานข้อมูลแยก ธุรกรรมทดสอบราคา 2,990 บาทบันทึกค่าฝากขาย 299 บาทและยอดสุทธิร้าน 2,691 บาทถูกต้อง การแย่งใบสุดท้ายสำเร็จเพียงหนึ่งคนและอีกคนได้รับ HTTP 409
+OAuth เฉพาะ workspace นี้สำเร็จและยืนยัน account ของ Worker `letsgoja` แล้ว Cloudflare Builds ยังปิดอยู่ เจ้าของผูก `letsgoja.app` กับ Worker นี้ใน Production ผ่าน Dashboard แล้ว การเปลี่ยน URL หน้าเว็บใช้ฐานเดิมและไม่ต้องรัน migration หรือ seed ซ้ำ Preview ยังรอ URL และฐานข้อมูลแยก
+
+ผลทดสอบบน workers.dev ก่อนเปลี่ยนโดเมนครอบคลุมธุรกรรมทดสอบราคา 2,990 บาทบันทึกค่าฝากขาย 299 บาทและยอดสุทธิร้าน 2,691 บาทถูกต้อง การแย่งใบสุดท้ายสำเร็จเพียงหนึ่งคนและอีกคนได้รับ HTTP 409
 
 แก้ OpenNext ที่อ่าน `.env*` แยกจาก Next และฝังค่า server ลง `.open-next/cloudflare/next-env.mjs` โดยปิดการดึงไฟล์ env ที่ขอบเขต extractor ของ OpenNext รุ่นที่ pin ไว้ ตัวแปรที่เลือกชัดเจนยังส่งเข้า Next เพื่อ inline ค่าสาธารณะ และ Worker อ่านค่าฝั่ง server จาก runtime bindings มี regression ที่ใช้ compiler และ copyEnvFile ของ OpenNext จริง อีกขั้นตอนลบสำเนา dotenv ออกจาก artifact ที่สร้างขึ้นแล้ว ตรวจ fallback ว่าง และหยุดหากพบ symlink หรือการตรวจผิดพลาด โดยไม่แตะไฟล์ env ต้นฉบับ ต้องตรวจ artifact หลัง build ทุกครั้งเมื่ออัปเกรด adapter ไฟล์ `.open-next/` ยังถูก Git ข้าม
 
