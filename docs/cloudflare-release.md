@@ -1,46 +1,84 @@
 # Cloudflare release ของ Let's Go Ja
 
-ปลายทางที่เจ้าของอนุมัติให้เผยแพร่: repository `phatchaya/letsgoja`, branch `main`, Cloudflare account `bbd83e5758fe344f363d14faea8dd836`, Worker `letsgoja`, โดเมน `https://letsgoja.com`, Supabase Project Ref `nsuftclahdomrlhfkmmg` ห้ามใช้ config/credential ของ HelloWorld Go หรือสร้าง Worker จากชื่อ local/preview ที่เป็นตัวอย่าง
+ปลายทางที่เจ้าของอนุมัติ: repository `phatchaya/letsgoja`, branch `main`, Cloudflare account `bbd83e5758fe344f363d14faea8dd836`, Worker `letsgoja`, Supabase Project Ref `nsuftclahdomrlhfkmmg` ใช้ OAuth ของ workspace นี้ที่ล็อกอินสำเร็จและยืนยัน account แล้ว ไม่ใช้ config ของ HelloWorld Go หรือสร้าง Worker จากชื่อ local/preview ที่เป็นตัวอย่าง
 
-## Build จาก GitHub
+Production เผยแพร่แล้วที่ `https://letsgoja.helloworld-go-official.workers.dev` ชั่วคราวตามอนุมัติ โดยเป็น `APP_ENV=production` และใช้ฐาน Production เดิม `letsgoja.com` ยังรอ DNS ส่วน Preview ยังรอ URL, Supabase และ Hyperdrive แยก **Cloudflare Builds ยังคงปิดอยู่**
 
-ตั้งค่าใน Worker `letsgoja` → Settings → Builds:
+## Build และ deploy ด้วย CLI
 
-| ค่า | ใช้ |
+ใช้ Node.js 24 ตาม `.node-version` สร้าง `.env.production.build` ที่ถูก Git ข้ามสำหรับค่าต่อไปนี้ โดยไม่คัดลอก private runtime secrets มาใช้ใน build:
+
+| ตัวแปรสำหรับ build | ค่า |
 | --- | --- |
-| Repository / production branch | `phatchaya/letsgoja` / `main` |
-| Root directory | `/` |
-| Build command | `npm run cf:build` |
-| Deploy command | `npx wrangler deploy --env production --keep-vars` |
-| Node | `.node-version` เลือก 24 |
+| `APP_ENV` | `production` |
+| `NEXT_PUBLIC_APP_URL` | `https://letsgoja.helloworld-go-official.workers.dev` |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://nsuftclahdomrlhfkmmg.supabase.co` |
+| `SUPABASE_PROJECT_REF` | `nsuftclahdomrlhfkmmg` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | publishable key ของโปรเจกต์นี้ |
+| `DATABASE_URL` | `postgresql://postgres.nsuftclahdomrlhfkmmg:build-sentinel@aws-0-ap-northeast-1.pooler.supabase.com:6543/postgres` |
+| `SESSION_SECRET` | `letsgoja-build-sentinel-not-a-runtime-secret` |
+| `LINE_MODE` | `disabled` |
+| `PAYMENTS_MODE` | `simulated` |
 
-Build variables ต้องมี `APP_ENV=production`, `NEXT_PUBLIC_APP_URL=https://letsgoja.com`, `NEXT_PUBLIC_SUPABASE_URL=https://nsuftclahdomrlhfkmmg.supabase.co`, `SUPABASE_PROJECT_REF=nsuftclahdomrlhfkmmg`, publishable key ของโปรเจกต์นี้, `LINE_MODE=disabled`, `PAYMENTS_MODE=simulated` ตัวตรวจ config ต้องการ `DATABASE_URL` และ `SESSION_SECRET` ด้วย จึงเก็บสองค่านี้เป็น build secrets ไม่เก็บใน Git และไม่พิมพ์ออก log ขั้นตอน OpenNext ที่แก้แล้วไม่ฝังค่าเหล่านี้ใน env fallback ของ bundle
+ค่า sentinel ใช้ให้ตัวตรวจ environment ผ่านโดยคง project ref ที่ถูกต้องเท่านั้น Build ไม่เชื่อมฐาน Production และค่าเหล่านี้ไม่ใช่ runtime secrets:
+
+```bash
+node --env-file=.env.production.build scripts/cloudflare-build.mjs
+```
+
+คำสั่งนี้เรียก OpenNext โดยเลือก `--env production` จาก `APP_ENV` ตรวจ bundle และไม่ deploy หากส่ง environment ที่เตรียมไว้ผ่าน shell โดยตรง ใช้ `npm run cf:build` ได้เช่นกัน เมื่อ artifact ผ่านและ runtime secrets/binding ครบแล้ว ใช้ Wrangler session ของ workspace นี้เผยแพร่เฉพาะ Worker ที่ระบุ:
+
+```bash
+env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_API_KEY -u CLOUDFLARE_EMAIL \
+  XDG_CONFIG_HOME="$PWD/.wrangler/cli" CLOUDFLARE_AUTH_PROFILE=letsgoja-project \
+  WRANGLER_SEND_METRICS=false npx wrangler deploy --env production --keep-vars
+```
+
+`--keep-vars` รักษา vars ที่ตั้งผ่าน Dashboard โดยเฉพาะ publishable key ทั้ง config และ CLI ต้องยืนยัน account/Worker ข้างต้นเสมอ ไม่เปิด Builds หรือเปลี่ยน DNS เพื่อรันขั้นตอนนี้
 
 ## Runtime ของ Worker
 
-Production vars ใน `wrangler.jsonc` ระบุปลายทางไว้แล้ว ต้องเพิ่ม `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` และตั้ง `DATABASE_URL` / `SESSION_SECRET` เป็น secrets ของ Worker แยกจาก Build variables ค่า build และ runtime ต้องเป็น environment เดียวกัน ใช้ `--keep-vars` เพื่อเก็บ vars ที่ตั้งผ่าน Dashboard
+Production config ใน `wrangler.jsonc` มี `APP_ENV=production`, URL ชั่วคราวข้างต้น, API/ref ของ Production, `LINE_MODE=disabled`, `PAYMENTS_MODE=simulated`, `ASSETS` และ `WORKER_SELF_REFERENCE` ที่ชี้ `letsgoja` ตั้ง publishable key พร้อม `DATABASE_URL`/`SESSION_SECRET` จริงใน runtime ของ Worker แยกจาก build
 
-`workers_dev=false` และ `preview_urls=false` จึงต้องตรวจว่าโดเมน `letsgoja.com` ผูกกับ Worker นี้แล้วก่อนเผยแพร่ ห้ามใช้ `www` หรือ workers.dev เพื่อทดสอบล็อกอินแทนโดเมนหลัก เพราะระบบตรวจ Origin ให้ตรง `NEXT_PUBLIC_APP_URL`
+| Hyperdrive ที่สร้างและตรวจแล้ว | ค่า |
+| --- | --- |
+| ชื่อ | `letsgoja-postgres` |
+| ID | `8460a0617ec34fe698881512a619f675` |
+| Worker binding | `LETSGOJA_DB` |
+| ต้นทาง | Supabase `nsuftclahdomrlhfkmmg` |
+| Origin TLS | `verify-full` พร้อม public Supabase CA |
+| Query cache | ปิด |
+| Origin connection limit | 10 |
 
-## ตรวจ release
+Workers อ่าน connection string จาก `getCloudflareContext().env.LETSGOJA_DB` ภายใน request เท่านั้น หลังตรวจ environment/project ผ่านแล้ว หากไม่มี binding จะหยุดโดยไม่ใช้ direct fallback แต่ละ operation มี pool ของตนเองและ transaction ใช้ connection เดียวจน commit/rollback ส่วน Node ใช้ direct PostgreSQL พร้อม CA และตรวจ certificate/hostname
 
-1. ตรวจ Production config และ PostgreSQL แบบ read-only: ต้องเป็น ref `nsuftclahdomrlhfkmmg`, เชื่อมต่อ TLS และเห็น `app_migrations` version ที่ตรวจแล้ว
-2. รัน unit / integration / TypeScript และสร้าง OpenNext bundle ด้วย environment ที่เลือกชัดเจน
-3. ตรวจ env fallback และ public assets ว่าไม่มี secret หรือค่า local ปะปน
-4. ตรวจ secret ที่จะ commit, remote `main` และรักษาประวัติเดิม ห้าม force push
-5. Deploy เฉพาะ `--env production` ใน account ที่ระบุ ตรวจ URL หลักและเรียก API ซ้ำหลาย request รวมถึง login/logout
+`workers_dev=true` เฉพาะ Production และ `preview_urls=false` Guard อนุญาต Production app origin เพียง URL ของ Worker นี้และ `https://letsgoja.com` เท่านั้น Preview ใช้ทั้งสอง host ไม่ได้ การล็อกอิน/CSRF ตรวจ Origin ให้ตรง `NEXT_PUBLIC_APP_URL` ที่เลือก เมื่อ DNS พร้อม ต้อง rebuild และเปลี่ยน runtime URL ให้ตรงโดเมนหลักก่อนใช้งานโดเมนนั้น
 
-ฐาน Production ยังไม่มีโรงแรม ข้อเสนอ หรือบัญชีทดลอง ห้ามรัน local seed ที่มีบัญชีรหัสผ่านร่วมลง Production การทดสอบซื้อขายในเครื่องยังใช้ Supabase local เดิม การเพิ่มข้อมูลหรือบัญชีสำหรับเว็บจริงต้องใช้ข้อมูลของเจ้าของและสิทธิ์ที่กำหนดชัดเจน
+## ผลตรวจที่ยืนยันแล้วก่อนเผยแพร่
 
-อ้างอิง: [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), [Build image](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/), [OpenNext environment variables](https://opennext.js.org/cloudflare/howtos/env-vars)
+- OAuth ของ workspace นี้สำเร็จและยืนยัน account ของ `letsgoja` แล้ว
+- Production PostgreSQL แบบ read-only เชื่อม TLS ที่ตรวจ CA/hostname สำเร็จและอ่านได้ 21 ตาราง
+- workerd ในเครื่องพอร์ต 3002 ผ่าน remote Hyperdrive เรียก `/api/state` ได้ 200 สามครั้งต่อเนื่องโดยไม่มี errors และชี้ Production ที่กำหนด
+- OpenNext build ใช้ server sentinels ปิด env extractor ที่อ่าน dotenv ซ้ำ ลบสำเนา dotenv ใน artifact และยืนยัน runtime fallback ทั้งสามชุดว่าง การตรวจผิดพลาดทำให้ build หยุด
+- Unit regression ครอบคลุม environment isolation, exact app origins, TLS options, Hyperdrive binding, pool lifecycle/idle error race และข้อมูล DEMO ผลชุดเต็มรอบสุดท้ายจะบันทึกพร้อม release
+- `letsgoja.com` ยังไม่พร้อมด้าน DNS; การทดสอบ workerd ในเครื่องไม่ใช่หลักฐานว่าแอปเผยแพร่บนคลาวด์แล้ว
 
-## ผลตรวจรอบแก้ Cloudflare
+## ข้อมูล DEMO และการตรวจหลัง deploy
 
-- Next.js + OpenNext production build ผ่าน โดยใช้ค่าฝั่ง server สำหรับ build ที่เป็น sentinel และไม่เชื่อมฐาน Production จึงยังไม่ใช่หลักฐานการเชื่อมต่อ PostgreSQL จริง
-- regression ด้าน env/artifact 5 ข้อ และวงจร PostgreSQL connection บน Workers 4 ข้อ ผ่าน
-- ตรวจ artifact 1,552 ไฟล์: ไม่พบค่าลับจาก env, ค่า local ที่เลือกตรวจ หรือ sentinel ฝังอยู่ ไม่พบไฟล์ dotenv และ fallback ทั้ง 3 ชุดว่าง
-- Wrangler production dry-run ผ่าน: gzip ประมาณ 1.1 MiB; ยังไม่ upload/deploy
-- Publishable key ตั้งไว้ใน env Production ที่ Git ข้ามแล้ว ส่วน DATABASE_URL บนดิสก์ยังว่าง และ isolated Wrangler OAuth ยังไม่บันทึกสำเร็จ
-- DNS สาธารณะของ letsgoja.com ตอบ NXDOMAIN สำหรับ NS ณ รอบตรวจ จึงยังเปิดโดเมนไม่ได้ ต้องตรวจการจดโดเมน/nameserver ก่อนผูกกับ Worker
+Production seed เฉพาะที่อนุมัติรันสำเร็จสองครั้งแบบ idempotent: 8 บัญชีแยกจาก local, 10 โรงแรม, 24 ประกาศ และวอยเชอร์เริ่มต้น 49 ใบ ใช้ DEMO IDs และระบุว่าไม่ให้สิทธิเข้าพักจริง ข้อมูลเข้าถึงถูกสุ่มแยกแต่ละบัญชีและเก็บเฉพาะ `.wrangler/production-test-accounts.json` สิทธิ์ `0600` ไม่เข้า Git ห้ามใช้ local seed กับ Production
 
-Build ที่ล้มในภาพเวลา 14:46 น. เกิดก่อน commit แรกเวลา 16:10 น. จึงเป็นไปได้ว่า clone ล้มเพราะ repository ยังไม่มี branch/code ตอนนั้น ปัจจุบันตรวจ main บน GitHub ได้แล้ว ไม่จำเป็นต้องถอนสิทธิ์ GitHub App ที่อาจกระทบโปรเจกต์อื่นก่อนมีหลักฐานว่าการติดตั้งเสีย
+หลัง deploy ให้ตรวจหน้าเว็บและ `/api/state` บน URL ชั่วคราวซ้ำหลาย request ตรวจว่าเป็น `APP_ENV=production` พร้อมข้อมูล DEMO และไม่มี runtime errors จากนั้นทดสอบ login/logout, Secure HttpOnly cookie, CSRF และการซื้อขายจำลองผ่าน `scripts/test-web-demo.ts` ที่ต้องยืนยันการทดสอบอย่างชัดเจน จำนวนวอยเชอร์ว่างอาจเปลี่ยนหลังธุรกรรมจำลอง บันทึก deployment/version, URL และผล HTTP จริงในเอกสารนี้ก่อนอ้างว่าเผยแพร่สำเร็จ
+
+## ผลเผยแพร่จริง 2 ธันวาคม 2569
+
+- Worker `letsgoja` version `2fd1cfb0-2bad-49ee-a52d-394aa9c7372c`; upload/deploy สำเร็จบน URL ชั่วคราวข้างต้น ไม่เปลี่ยน DNS
+- Unit tests 85/85 ผ่าน ไม่มีข้อข้าม; OpenNext production build ผ่าน; ตรวจ artifact 1,552 ไฟล์ไม่พบค่าลับหรือ dotenv และ env fallback ทั้งสามชุดว่าง
+- `/api/state` บนเว็บจริงตอบ 200 สามครั้งต่อเนื่อง เห็น 10 โรงแรมและ 24 ประกาศใน environment production
+- HTTP smoke ค้นหาและเทียบ 5 ร้าน, ล็อกอินผู้ซื้อสองคน/ผู้ขาย/แอดมินด้วย Secure HttpOnly SameSite cookie, ชำระจำลอง ส่งวอยเชอร์ส่วนตัว และยืนยันรับผ่าน
+- ราคาขาย 299,000 สตางค์: ledger มี hold 299,000, fee 29,900 และ payout 269,100 อย่างละหนึ่งรายการ ผู้ซื้อรายอื่นเข้าวอยเชอร์ไม่ได้ และ public snapshot ไม่มีข้อมูลส่วนตัว
+- ผู้ซื้อสอง session จองใบสุดท้ายพร้อมกัน: หนึ่งคน HTTP 200 อีกคน HTTP 409 ยกเลิก reservation ของการทดสอบแล้วและคืนจำนวนว่างเป็น 1
+- คำสั่งทดสอบเฉพาะข้อมูล DEMO ที่ได้รับอนุมัติ: `node --env-file=.env.production --import tsx scripts/test-web-demo.ts --confirm-production-web-demo-test` ไม่มี migration หรือข้อมูล local ถูกนำลง Production
+
+Build ที่ล้มในภาพเป็นประวัติเดิมก่อน repository มี commit แรก การเผยแพร่รอบนี้ใช้ bundle ที่ build และตรวจในเครื่องผ่าน CLI สำเร็จ ไม่เปิด Auto Builds
+
+อ้างอิง: [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), [OpenNext bindings](https://opennext.js.org/cloudflare/bindings), [Hyperdrive กับ node-postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-drivers-and-libraries/node-postgres/), [OpenNext environment variables](https://opennext.js.org/cloudflare/howtos/env-vars)

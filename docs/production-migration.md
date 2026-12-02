@@ -1,10 +1,10 @@
 # ผลตรวจ Supabase Production — 2 ธันวาคม 2569
 
-ปลายทาง: โปรเจกต์ `letsgoja`, Project Ref `nsuftclahdomrlhfkmmg`, API `https://nsuftclahdomrlhfkmmg.supabase.co` ตรวจ URL ของ Dashboard ก่อนรันทุกครั้ง ฐานข้อมูล Production สร้าง schema ตามอนุมัติของเจ้าของแล้ว โดยไม่ deploy แอป ไม่ push และไม่แก้โปรเจกต์อื่น
+ปลายทาง: โปรเจกต์ `letsgoja`, Project Ref `nsuftclahdomrlhfkmmg`, API `https://nsuftclahdomrlhfkmmg.supabase.co` ฐานข้อมูล Production มี schema และข้อมูล DEMO ตามอนุมัติแล้ว ตรวจการเชื่อมต่อจริงผ่าน TLS และ Hyperdrive แล้ว แอปเผยแพร่และทดสอบซื้อขายจำลองบนคลาวด์ผ่าน ดูผลใน [คู่มือ release](cloudflare-release.md)
 
 ก่อนรันพบ public tables 0 ตาราง และไม่มีชื่อ relation ชนกับ migration ใช้ source `supabase/migrations/202612020001_marketplace.sql` ใน transaction พร้อม collision guard, lock timeout, statement timeout และ advisory lock เพิ่ม `app_migrations` เพื่อบันทึก version โดยไม่เปลี่ยนประวัติ migration ของ Supabase CLI
 
-| รายการหลังรัน | ผลที่อ่านกลับจาก Production |
+| รายการหลัง migration ครั้งแรก ก่อน seed DEMO | ผลที่อ่านกลับจาก Production |
 | --- | --- |
 | ตารางใน public | 21 (20 ตารางแอป + app_migrations) |
 | ตารางที่เปิด RLS | 21 |
@@ -13,24 +13,38 @@
 | settings.fee_bps | 1000 (10%) |
 | users / hotels / offers / orders | 0 / 0 / 0 / 0 |
 
-ไม่มีการ seed บัญชีทดสอบ โรงแรม หรือวอยเชอร์ลง Production SHA-256 ของ SQL ที่รัน (source พร้อม transaction/security wrapper): `7f44bbf773f1ebbf5682fd167b735fc4ed225e0daf3e2b5b7bef470377d77dbb`
+ผลข้างต้นเป็นสถานะหลัง migration ก่อนเจ้าของอนุมัติ seed DEMO เพิ่มเติม SHA-256 ของ SQL ที่รัน (source พร้อม transaction/security wrapper): `7f44bbf773f1ebbf5682fd167b735fc4ed225e0daf3e2b5b7bef470377d77dbb`
 
-## การเชื่อมแอปที่ยังรอค่า
+## การเชื่อมต่อที่ยืนยันแล้ว
 
-แอปบนเครื่องยังใช้ `.env.local` และ Supabase local แยกจาก Production มีไฟล์ `.env.production` ที่ถูก Git ข้ามและจำกัดสิทธิ์สำหรับเตรียมค่า Production ตั้ง publishable key จาก Dashboard ของโปรเจกต์นี้แล้ว ส่วน `DATABASE_URL` ยังรอเจ้าของกรอกบน Mac โดยตรง ไม่ส่งคีย์หรือรหัสผ่านในแชต และไม่ใช้ค่าจาก HelloWorld Go
+แอป local ยังใช้ `.env.local` และ Supabase local แยกจาก Production `.env.production` ที่ถูก Git ข้ามและจำกัดสิทธิ์ตั้งค่า Production ครบแล้ว ทั้ง publishable key, `DATABASE_URL` และ `SESSION_SECRET` ใช้เฉพาะโปรเจกต์นี้ ตรวจ config และเชื่อม PostgreSQL แบบ read-only ด้วย TLS ที่ตรวจ CA/hostname สำเร็จ โดยอ่านได้ 21 ตาราง
 
-- `DATABASE_URL`: connection string จากเมนู Connect ของโปรเจกต์นี้ พร้อมรหัสผ่านฐานข้อมูลเดิมและ TLS ตาม connection string ของ Supabase ใช้เฉพาะ server
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: publishable key ของโปรเจกต์ `nsuftclahdomrlhfkmmg`
-- `SESSION_SECRET`: เตรียมค่าสุ่มใหม่เฉพาะ Let's Go Ja ไว้ในไฟล์แล้ว ห้ามนำไปใส่ `NEXT_PUBLIC_*`
+- Node ใช้ direct PostgreSQL พร้อม public Supabase CA และ `rejectUnauthorized=true` ตรวจ hostname ตาม connection URL
+- Workers ต้องมี binding `LETSGOJA_DB` ของ Hyperdrive `letsgoja-postgres` ID `8460a0617ec34fe698881512a619f675` ใช้ origin TLS `verify-full` กับ public CA, ปิด query cache และจำกัด origin connections ที่ 10
+- ทุก environment ตรวจ API URL, database project และ `APP_ENV` ก่อนเปิด connection หรืออ่าน binding; Worker ที่ไม่มี binding จะหยุดโดยไม่ใช้ direct fallback
+- Pool ใน Workers ใช้เฉพาะการทำงานปัจจุบันและปิดเมื่อเสร็จ Transaction ใช้ connection เดียวจน commit/rollback มี handler สำหรับ idle errors และไม่พิมพ์ error object ที่อาจแนบข้อมูล client
 
-หลังใส่ค่าแล้วตรวจปลายทางแบบไม่เขียนฐานข้อมูลด้วย `node --env-file=.env.production scripts/check-env.mjs` คำสั่งนี้ตรวจ config เท่านั้น ยังต้องตรวจการเชื่อมต่อ PostgreSQL แบบ read-only อีกครั้ง ไม่รัน seed Production
+ตรวจ config โดยไม่เขียนฐานข้อมูลด้วย `node --env-file=.env.production scripts/check-env.mjs` คำสั่งนี้ตรวจ config เท่านั้น ผลการเชื่อมต่อจริงได้รับการตรวจแยกแล้ว workerd ในเครื่องที่พอร์ต 3002 ใช้ remote Hyperdrive เรียก `/api/state` ได้ 200 สามครั้งต่อเนื่องโดยไม่มี errors
 
-## ก่อน deploy ที่ยังต้องจัดการ
+## ข้อมูล DEMO Production ตามอนุมัติ
 
-Cloudflare Worker `letsgoja` ปิด Builds ไว้ตามอนุมัติก่อน push ครั้งก่อน ยังไม่ deploy หรือแก้ DNS รอบนี้ ต้องกำหนด Preview และ Production แยกกันทั้งตอน build และ runtime
+สคริปต์เฉพาะ `scripts/seed-web-demo.ts` สร้างข้อมูลเพิ่มใน Production ตามอนุมัติและรันสำเร็จสองครั้ง โดยครั้งที่สองไม่สร้างรายการซ้ำและไม่รีเซ็ตธุรกรรมเดิม:
+
+| รายการเริ่มต้นของ DEMO | จำนวน |
+| --- | --- |
+| บัญชีแยกจาก local | 8 |
+| โรงแรม | 10 |
+| ประกาศ | 24 |
+| วอยเชอร์เริ่มต้น | 49 |
+
+ข้อมูลใช้ DEMO IDs และระบุว่าไม่ให้สิทธิเข้าพักจริง ข้อมูลเข้าถึงถูกสุ่มแยกแต่ละบัญชี ไฟล์ `.wrangler/production-test-accounts.json` ถูก Git ข้ามและมีสิทธิ์ `0600` ห้ามเผยแพร่ไฟล์นี้ จำนวนวอยเชอร์ที่ยังว่างอาจเปลี่ยนหลังทดสอบธุรกรรมจำลอง คำสั่ง `db:seed`/`db:migrate` ปกติยังจำกัดเฉพาะ local
+
+## สถานะเผยแพร่
+
+OAuth เฉพาะ workspace นี้สำเร็จและยืนยัน account ของ Worker `letsgoja` แล้ว Cloudflare Builds ยังปิดอยู่ โดเมน `letsgoja.com` รอ DNS จึงเผยแพร่ `https://letsgoja.helloworld-go-official.workers.dev` เป็น Production ชั่วคราวด้วย `APP_ENV=production` ตามอนุมัติแล้ว Preview ยังรอ URL และฐานข้อมูลแยก ธุรกรรมทดสอบราคา 2,990 บาทบันทึกค่าฝากขาย 299 บาทและยอดสุทธิร้าน 2,691 บาทถูกต้อง การแย่งใบสุดท้ายสำเร็จเพียงหนึ่งคนและอีกคนได้รับ HTTP 409
 
 แก้ OpenNext ที่อ่าน `.env*` แยกจาก Next และฝังค่า server ลง `.open-next/cloudflare/next-env.mjs` โดยปิดการดึงไฟล์ env ที่ขอบเขต extractor ของ OpenNext รุ่นที่ pin ไว้ ตัวแปรที่เลือกชัดเจนยังส่งเข้า Next เพื่อ inline ค่าสาธารณะ และ Worker อ่านค่าฝั่ง server จาก runtime bindings มี regression ที่ใช้ compiler และ copyEnvFile ของ OpenNext จริง อีกขั้นตอนลบสำเนา dotenv ออกจาก artifact ที่สร้างขึ้นแล้ว ตรวจ fallback ว่าง และหยุดหากพบ symlink หรือการตรวจผิดพลาด โดยไม่แตะไฟล์ env ต้นฉบับ ต้องตรวจ artifact หลัง build ทุกครั้งเมื่ออัปเกรด adapter ไฟล์ `.open-next/` ยังถูก Git ข้าม
 
-ปรับ PostgreSQL ให้ Preview/Production ใช้ pool เฉพาะการทำงานหนึ่งครั้งและปิดเมื่อเสร็จ เพื่อไม่ใช้ socket ข้าม request บน Workers โดย transaction ยังใช้ connection เดียวกันจน commit/rollback
+Build ใช้ `DATABASE_URL` และ `SESSION_SECRET` แบบ sentinel ที่ผ่าน guard โดยไม่ส่ง private runtime secrets เข้า build ส่วน runtime ใช้ secrets จริงและ binding ของโปรเจกต์นี้เท่านั้น
 
 ดู [ค่าที่ต้องตั้งบน Cloudflare](cloudflare-release.md) ก่อนเผยแพร่

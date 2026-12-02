@@ -32,7 +32,7 @@ npm run dev
 
 ## บัญชีสาธิตเฉพาะ local
 
-ทุกบัญชีในตารางใช้รหัสผ่าน **`LetsGoJa!2026`** ไม่ใช่บัญชีเปิดบริการจริง คำสั่ง seed/migrate รอบนี้ปฏิเสธ environment ที่ไม่ใช่ local
+บัญชีในตารางใช้เฉพาะ local ไม่ใช่บัญชีเปิดบริการจริง คำสั่ง `db:seed` และ `db:migrate` ปฏิเสธ environment ที่ไม่ใช่ local ส่วนข้อมูลสาธิต Production ใช้สคริปต์และบัญชีแยกตามอนุมัติ
 
 | บทบาท | อีเมล | การทดสอบ |
 | --- | --- | --- |
@@ -68,13 +68,15 @@ npm run dev
 | --- | --- | --- | --- |
 | local | http://localhost:3001 หรือ URL ใน terminal | CLI letsgoja; API127.0.0.1:55421, DB55422 | ในเครื่องเท่านั้น |
 | preview | รอ Preview URL จริง | รอโปรเจกต์ทดสอบ/Preview Branch แยก | รอตั้งค่า |
-| production | วางแผน https://letsgoja.com | nsuftclahdomrlhfkmmg.supabase.co | schema พร้อม 21 ตาราง; ยังไม่เชื่อมแอป/deploy/DNS |
+| production | https://letsgoja.helloworld-go-official.workers.dev (URL ชั่วคราวที่อนุมัติ) | nsuftclahdomrlhfkmmg.supabase.co | เผยแพร่แล้ว; API และซื้อขายจำลองครบเส้นทางผ่าน |
 
 ดู [docs/environments.md](docs/environments.md) สำหรับตำแหน่งกรอกค่า `APP_ENV` เลือกชุดโดยตรง; `NODE_ENV=production` ใช้กับ preview ได้ แยก frontend `NEXT_PUBLIC_APP_URL`, API `NEXT_PUBLIC_SUPABASE_URL`, publishable key และ server `DATABASE_URL` ซึ่งต้องเป็นโปรเจกต์เดียวกัน Guard บล็อก production ref ใน local/preview ทั้ง API URL และ direct/pooler database URL
 
-บน Cloudflare ต้องกำหนด `NEXT_PUBLIC_*` แยกชุด **ก่อน build** และตั้ง runtime vars/secrets ชุดเดียวกัน เก็บ `DATABASE_URL`/`SESSION_SECRET` เป็น secret ใช้ OpenNext Workers + nodejs_compat มี config แต่ไม่มี deploy script/account/route/DNS รอบนี้ build bundle เท่านั้น
+บน Cloudflare ต้องกำหนด `NEXT_PUBLIC_*` แยกชุด **ก่อน build** ให้ตรง runtime ใช้ค่าฝั่ง server แบบ sentinel สำหรับ build; เก็บ `DATABASE_URL`/`SESSION_SECRET` จริงเฉพาะ runtime secrets ของ Worker ใช้ OpenNext Workers + `nodejs_compat` และ binding `LETSGOJA_DB` ของ Hyperdrive `letsgoja-postgres` ที่ตรวจ TLS ต้นทางแบบ `verify-full`, ปิด cache และจำกัด origin connections ที่ 10 ดู [คำสั่ง build/deploy](docs/cloudflare-release.md)
 
-ปลายทางที่เจ้าของระบุคือ Supabase ref **nsuftclahdomrlhfkmmg**, โดเมน **letsgoja.com**, Cloudflare Worker **letsgoja**; ปิด Cloudflare Builds ตามที่เจ้าของอนุมัติแล้ว และไม่สร้าง cloud project ซ้ำ ดู [ผลตรวจ migration Production](docs/production-migration.md) สำหรับฐานข้อมูลที่สร้างตามอนุมัติ
+ปลายทางคือ Supabase ref **nsuftclahdomrlhfkmmg** และ Worker **letsgoja** ใน account ที่ยืนยันแล้ว OAuth ของ workspace นี้สำเร็จ โดเมน **letsgoja.com** ยังรอ DNS จึงเผยแพร่ URL ของ Worker ข้างต้นด้วย `APP_ENV=production` ตามอนุมัติ โดยยังปิด Cloudflare Builds ไว้ `/api/state` บนเว็บจริงได้ 200 สามครั้งต่อเนื่อง และทดสอบซื้อขายจำลองพร้อมบัญชีแยกผ่านแล้ว
+
+Production มีข้อมูลสาธิตแยกจาก local: 8 บัญชี, 10 โรงแรม, 24 ประกาศ และวอยเชอร์เริ่มต้น 49 ใบ Seed สองครั้งยืนยันว่าไม่สร้างรายการซ้ำ ข้อมูลมีป้าย DEMO และไม่ให้สิทธิเข้าพักจริง ข้อมูลเข้าถึงถูกสุ่มแยกแต่ละบัญชีและเก็บใน `.wrangler/production-test-accounts.json` สิทธิ์ `0600` ไม่เข้า Git ดู [ผลตรวจ Production](docs/production-migration.md)
 
 ## ทดสอบ
 
@@ -92,18 +94,22 @@ Integration รีเซ็ตเฉพาะฐาน **letsgoja_test** บน 
 
 Browser tests ใช้ Chrome บน Mac `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` หากพอร์ตเปลี่ยนให้ตั้ง `PLAYWRIGHT_BASE_URL=http://localhost:<port>` ก่อนรัน ภาพและไฟล์ชั่วคราวเก็บใน `/tmp`
 
-แอปใช้ scrypt และ HttpOnly session ของตนเอง ไม่ใช้ Supabase Auth จึงไม่มี Auth callback ข้าม environment บัตรส่วนตัวตรวจเจ้าของบน server ไม่วางใน public ก่อนเปิดบริการต้องทดสอบ LINE iOS/Android ผู้รับชำระจริง Cloudflare runtime และฐาน production ที่อนุมัติ รวมถึงสิทธิ์รูปภาพเชิงพาณิชย์ตาม `NOTICES.txt`
+แอปใช้ scrypt และ HttpOnly session ของตนเอง ไม่ใช้ Supabase Auth จึงไม่มี Auth callback ข้าม environment บัตรส่วนตัวตรวจเจ้าของบน server ไม่วางใน public ก่อนเปิดรับธุรกรรมจริงยังต้องทดสอบ LINE iOS/Android ผู้รับชำระจริง และสิทธิ์รูปภาพเชิงพาณิชย์ตาม `NOTICES.txt`
 
 
-## ผลตรวจรอบส่งมอบ 2 ธันวาคม 2569
+## ผลตรวจที่ยืนยันแล้ว 2 ธันวาคม 2569
 
 | รายการ | ผล |
 | --- | --- |
-| npm test | ผ่าน 42 ข้อ |
+| npm test | ผ่าน 85 ข้อ ไม่มีข้อข้าม |
 | npm run test:integration | ผ่าน 13 ข้อ จาก schema ว่างบน letsgoja_test |
 | npm run test:e2e | ผ่าน 5 เส้นทาง บน Chrome และ PostgreSQL local จริง |
 | npm run typecheck / build | ผ่าน |
 | npm run cf:build | ผ่าน สร้าง Worker bundle ในเครื่อง ไม่ deploy |
+| Production PostgreSQL แบบ read-only | TLS ผ่าน และอ่านได้ 21 ตาราง |
+| workerd พอร์ต 3002 + remote Hyperdrive | `/api/state` 200 สามครั้งต่อเนื่อง ไม่มี errors |
+| เว็บ Production จริง | API 200 สามครั้ง; ผู้ซื้อ/ผู้ขาย/แอดมินล็อกอินผ่าน; ซื้อ–ชำระจำลอง–ส่ง–รับ–ledger ผ่าน |
+| แย่งใบสุดท้ายบนเว็บจริง | ผู้ซื้อสอง session พร้อมกัน: สำเร็จ 1 ราย อีกคน HTTP 409; ยกเลิกใบที่จองทดสอบแล้ว |
 | npm audit | ไม่พบช่องโหว่ รวม dev dependencies |
 | ตรวจไฟล์ public 67 ไฟล์ | ไม่พบค่า SESSION_SECRET หรือ DATABASE_URL |
 
@@ -111,4 +117,4 @@ Browser tests ใช้ Chrome บน Mac `/Applications/Google Chrome.app/Conte
 
 Local app ที่ส่งมอบ: http://localhost:3001 — Supabase API http://127.0.0.1:55421 (CLI project letsgoja)
 
-ตรวจ schema บน Supabase production ref nsuftclahdomrlhfkmmg แล้วตามอนุมัติ: 21 ตาราง เปิด RLS ครบ ไม่มีข้อมูลทดลอง แอปยังใช้ local จนตั้งค่าการเชื่อมต่อ Production ฝั่ง server ครบ ยังไม่ตรวจ Preview URL/ฐาน preview, Cloudflare Worker runtime/deployment/DNS, LINE iOS/Android/channel จริง และการรับชำระเงินจริง เจ้าของอนุมัติให้เผยแพร่แล้ว แต่ยังติด DATABASE_URL ที่ว่าง, การล็อกอิน Cloudflare แบบแยกโปรเจกต์ และ DNS ของโดเมน
+Production ref `nsuftclahdomrlhfkmmg` มี 21 ตาราง เปิด RLS ครบ และมีข้อมูล DEMO ตามอนุมัติแล้ว เผยแพร่ Worker version `2fd1cfb0-2bad-49ee-a52d-394aa9c7372c` และทดสอบธุรกรรมจำลองบน URL จริงผ่านแล้ว DNS ของ `letsgoja.com`, Preview URL/ฐาน preview, LINE channel จริงบน iOS/Android และการรับชำระเงินจริงยังไม่พร้อม ดูรายละเอียดใน [คู่มือ release](docs/cloudflare-release.md)

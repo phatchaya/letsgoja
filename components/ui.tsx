@@ -126,6 +126,7 @@ export type AppState = {
         audit: Record<string, unknown>[];
     };
     config?: {
+        appEnv?: 'local' | 'preview' | 'production';
         lineMode: string;
         lineLiffId?: string;
         addFriendUrl?: string;

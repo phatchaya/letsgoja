@@ -24,14 +24,16 @@
     "production": {
       "name": "letsgoja",
       "account_id": "bbd83e5758fe344f363d14faea8dd836",
-      "workers_dev": false,
+      // Owner approved this Worker's issued URL until letsgoja.com DNS is ready.
+      "workers_dev": true,
       "preview_urls": false,
       "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "letsgoja" }],
+      "hyperdrive": [{ "binding": "LETSGOJA_DB", "id": "8460a0617ec34fe698881512a619f675", "remote": true }],
       // Preserve the existing domain; no DNS/route or other resource is created here.
       "vars": {
         "APP_ENV": "production",
-        "NEXT_PUBLIC_APP_URL": "https://letsgoja.com",
+        "NEXT_PUBLIC_APP_URL": "https://letsgoja.helloworld-go-official.workers.dev",
         "NEXT_PUBLIC_SUPABASE_URL": "https://nsuftclahdomrlhfkmmg.supabase.co",
         "SUPABASE_PROJECT_REF": "nsuftclahdomrlhfkmmg",
         "LINE_MODE": "disabled",

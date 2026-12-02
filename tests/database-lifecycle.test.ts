@@ -1,6 +1,7 @@
 import test, { after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { EventEmitter } from 'node:events';
 import pg from 'pg';
 
 // A Worker socket belongs to the invocation which first used it. Model that
@@ -9,7 +10,7 @@ const request = new AsyncLocalStorage<string>();
 const openPools = new Set<RequestBoundPool>();
 const committed: number[] = [];
 let failConnection = false;
-class RequestBoundPool {
+class RequestBoundPool extends EventEmitter {
   owner?: string;
   closed = false;
   leased = false;
