@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { EnvironmentError, loadSelectedEnvironment, validateEnvironment, workspaceRoot } from "./check-env.mjs";
+import { copyVoucherOcrAssets } from "./voucher-ocr-assets.mjs";
 
 export async function findAvailablePort(firstPort = 3001) {
   for (let port = firstPort; port < firstPort + 30 && port <= 65535; port++) {
@@ -36,6 +37,7 @@ export async function prepareNextEnvironment(command, values = process.env, root
 async function main() {
   const command = process.argv[2];
   const { values, port } = await prepareNextEnvironment(command);
+  if (command !== "start") copyVoucherOcrAssets(workspaceRoot);
   console.log(`[${values.APP_ENV}] ${command}: ${values.NEXT_PUBLIC_APP_URL}`);
   const args = [resolve(workspaceRoot, "node_modules/next/dist/bin/next"), command];
   if (port) args.push("--hostname", "127.0.0.1", "--port", String(port));

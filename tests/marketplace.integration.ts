@@ -120,10 +120,22 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       assert.equal((await query('select id from stores where owner_id=\'buyer2\'')).rows[0].id,saved.storeId);
       const base=(await snapshot(users.seller)).offers.find((o:any)=>o.id==='movenpick-1');
       await assert.rejects(perform('offer.save',{...base,offerId:base.id},'seller2'),/ไม่มีสิทธิ์/);
-      const offer=await perform('offer.save',{...base,offerId:undefined,quantity:2},'seller');
+      const voucherDetails = {
+        validFrom: new Date(Date.now() - 86400000).toISOString().slice(0,10),
+        stayDays: ['sun','mon','tue','wed','thu'],
+        stayExclusions: 'ยกเว้นวันหยุดนักขัตฤกษ์',
+        bookingEmail: 'reservations@example.test',
+      };
+      const offer=await perform('offer.save',{
+        ...base, ...voucherDetails, offerId:undefined, quantity:2,
+        rawOcr:'PRIVATE-SAMPLE', voucherNumber:'PRIVATE-NUMBER',
+      },'seller');
       assert.equal((await snapshot()).offers.some((o:any)=>o.id===offer.offerId),false);
       await perform('offer.review',{...offer,status:'approved',reason:''},'admin');
-      assert.equal((await snapshot()).offers.some((o:any)=>o.id===offer.offerId),true);
+      const published = (await snapshot()).offers.find((o:any)=>o.id===offer.offerId);
+      assert.ok(published);
+      for (const [key,value] of Object.entries(voucherDetails)) assert.deepEqual(published[key],value);
+      assert.doesNotMatch(JSON.stringify(published),/PRIVATE-(?:SAMPLE|NUMBER)/);
       await assert.rejects(perform('settings.save',{feeBps:0},'buyer'),/ผู้ดูแล/);
     });
     await t.test('server table access is revoked from Supabase API roles',async()=>{

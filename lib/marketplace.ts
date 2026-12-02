@@ -3,6 +3,7 @@ import type {PoolClient} from 'pg';
 import {inTransaction,query,tx,withClient} from './db';
 import {amounts,bangkokDay,dateDay,directComparison,sellerComparison} from './pricing';
 import type {User} from './types';
+import {readVoucherDetails} from './voucher-details-input';
 
 const id=(prefix:string)=>prefix+'-'+randomUUID();
 function fail(message:string,status=400):never{throw Object.assign(new Error(message),{status});}
@@ -93,7 +94,8 @@ function offerInput(input:any){
   const expires=iso(input.expires,'วันหมดอายุ');if(dateDay(expires)<bangkokDay(new Date()))fail('วอยเชอร์หมดอายุแล้ว');
   if(typeof input.breakfast!=='boolean'||typeof input.weekend!=='boolean')fail('กรุณาระบุอาหารเช้าและสิทธิ์วันหยุด');
   const blackouts=Array.isArray(input.blackouts)?input.blackouts.map((v:any)=>iso(v,'วันงดใช้')):[];
-  return {hotelId:str(input.hotelId,'โรงแรม',100),room:str(input.room,'รูมไทป์',200),price:integer(input.price,'ราคา',1,100000000),quantity:integer(input.quantity,'จำนวนใบ',1,1000),type,expires,data:{nights:integer(input.nights,'จำนวนคืน',1,60),guests:integer(input.guests,'จำนวนคน',1,20),breakfast:input.breakfast,weekend:input.weekend,terms:str(input.terms,'เงื่อนไข'),review:str(input.review??'','รีวิว',10000,false),reviewOwner:str(input.reviewOwner??'','เจ้าของรีวิว',200,false),source:str(input.source??'','ที่มาวอยเชอร์',4000),blackouts,mandatoryFees:input.mandatoryFees===null?null:integer(input.mandatoryFees,'ค่าบังคับ'),shippingFee:type==='paper'?integer(input.shippingFee,'ค่าจัดส่ง'):0,children:str(input.children,'สิทธิ์เด็ก',2000),bookingNotice:str(input.bookingNotice,'การจองล่วงหน้า',2000),transfer:str(input.transfer,'การโอนสิทธิ์',2000)}};
+  const voucherDetails = readVoucherDetails(input, expires);
+  return {hotelId:str(input.hotelId,'โรงแรม',100),room:str(input.room,'รูมไทป์',200),price:integer(input.price,'ราคา',1,100000000),quantity:integer(input.quantity,'จำนวนใบ',1,1000),type,expires,data:{nights:integer(input.nights,'จำนวนคืน',1,60),guests:integer(input.guests,'จำนวนคน',1,20),breakfast:input.breakfast,weekend:input.weekend,terms:str(input.terms,'เงื่อนไข'),review:str(input.review??'','รีวิว',10000,false),reviewOwner:str(input.reviewOwner??'','เจ้าของรีวิว',200,false),source:str(input.source??'','ที่มาวอยเชอร์',4000),blackouts,mandatoryFees:input.mandatoryFees===null?null:integer(input.mandatoryFees,'ค่าบังคับ'),shippingFee:type==='paper'?integer(input.shippingFee,'ค่าจัดส่ง'):0,children:str(input.children,'สิทธิ์เด็ก',2000),bookingNotice:str(input.bookingNotice,'การจองล่วงหน้า',2000),transfer:str(input.transfer,'การโอนสิทธิ์',2000),...voucherDetails}};
 }
 
 export async function mutate(action:string,input:any,user:User):Promise<any>{

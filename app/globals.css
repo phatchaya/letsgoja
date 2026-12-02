@@ -103,6 +103,11 @@ body{background:var(--lgj-canvas)}#content{background:var(--lgj-surface)}.inner{
   overflow-wrap: anywhere;
 }
 
+.voucher-terms {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .sorter:focus-within {
   outline: 3px solid var(--lgj-focus);
   outline-offset: 3px;

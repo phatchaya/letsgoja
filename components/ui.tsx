@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Children, cloneElement, isValidElement, type ReactNode, type ReactElement } from 'react';
+import type { VoucherDetails } from '../lib/voucher-details';
 export type User = {
     id: string;
     email: string;
@@ -21,7 +22,7 @@ export type Hotel = {
     img: string;
     feature: string;
 };
-export type Offer = {
+export type Offer = VoucherDetails & {
     id: string;
     hotelId: string;
     storeId: string;

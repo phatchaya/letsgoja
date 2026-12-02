@@ -1,3 +1,5 @@
+import { voucherStayDays } from './voucher-details';
+
 /** All monetary arguments and return values are integer satang. */
 export function amounts(price:number,quantity:number,shippingFee:number,feeBps:number) {
   for(const value of [price,quantity,shippingFee,feeBps]) if(!Number.isSafeInteger(value)||value<0) throw new Error('จำนวนเงินไม่ถูกต้อง');
@@ -48,10 +50,15 @@ export function directComparison(offer:any,rate:any,now=new Date()):any {
   if(!rate||!sameTerms(offer,rate)||!rate.mandatoryComplete||!Number.isSafeInteger(rate.price)||rate.price<=0||!Number.isSafeInteger(offer.mandatoryFees)||offer.mandatoryFees<0) return empty;
   const today=bangkokDay(now),stay=dateDay(rate.stayDate),until=dateDay(rate.validUntil);
   if(!Number.isFinite(stay)||!Number.isFinite(until)||until<today||stay<today||stay>dateDay(offer.expires)||expiryBand(offer.expires,today)==='expired') return {...empty,reason:'เรตหรือวันที่ใช้สิทธิ์สิ้นอายุ'};
+  if (offer.validFrom && stay < dateDay(offer.validFrom)) return {...empty, reason:'วันเข้าพักอยู่ก่อนเริ่มใช้สิทธิ์'};
+  if (offer.stayExclusions) return {...empty, reason:'ต้องตรวจสอบช่วงที่งดใช้กับโรงแรม'};
   const blocked=new Set([...(offer.blackouts??[]),...(rate.blackouts??[])]);
   for(let i=0;i<offer.nights;i++) {
     const d=new Date((stay+i)*DAY),iso=d.toISOString().slice(0,10),weekday=d.getUTCDay();
-    if(blocked.has(iso)||(!offer.weekend&&(weekday===5||weekday===6))||stay+i>dateDay(offer.expires))return {...empty,reason:'วันพักชนวันงดใช้หรือเงื่อนไขวันหยุด'};
+    const closed = offer.stayDays?.length
+      ? !offer.stayDays.includes(voucherStayDays[weekday])
+      : !offer.weekend && (weekday === 5 || weekday === 6);
+    if(blocked.has(iso)||closed||stay+i>dateDay(offer.expires))return {...empty,reason:'วันพักชนวันงดใช้หรือเงื่อนไขวันหยุด'};
   }
   for(const key of ['children','bookingNotice','transfer'])if(typeof rate[key]!=='string'||typeof offer[key]!=='string'||!normalize(rate[key])||!normalize(offer[key])||normalize(rate[key])!==normalize(offer[key])) return empty;
   const total=offer.price+offer.mandatoryFees+(offer.shippingFee??0),difference=rate.price-total;

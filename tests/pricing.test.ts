@@ -57,3 +57,11 @@ test('direct comparison requires explicit matching children, booking and transfe
     assert.equal(directComparison(offer,{...rate,[key]:'ต่างเงื่อนไข'},now).savings,null,key+' mismatch');
   }
 });
+test('a direct quote must be usable on the voucher dates and stay days', () => {
+  const rate = { ...offer, price: 450000, stayDate: '2026-12-20', validUntil: '2026-12-31', mandatoryComplete: true };
+  const allowed = { ...offer, validFrom: '2026-12-20', stayDays: ['sun', 'mon'] };
+  assert.equal(directComparison(allowed, rate, now).eligible, true);
+  assert.equal(directComparison({ ...allowed, validFrom: '2026-12-21' }, rate, now).eligible, false);
+  assert.equal(directComparison({ ...allowed, stayDays: ['mon'] }, rate, now).eligible, false);
+  assert.equal(directComparison({ ...allowed, stayExclusions: 'เฉพาะช่วงที่โรงแรมกำหนด' }, rate, now).eligible, false);
+});
