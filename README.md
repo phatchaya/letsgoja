@@ -117,4 +117,4 @@ Browser tests ใช้ Chrome บน Mac `/Applications/Google Chrome.app/Conte
 
 Local app ที่ส่งมอบ: http://localhost:3001 — Supabase API http://127.0.0.1:55421 (CLI project letsgoja)
 
-Production ref `nsuftclahdomrlhfkmmg` มี 21 ตาราง เปิด RLS ครบ และมีข้อมูล DEMO ตามอนุมัติแล้ว เผยแพร่ Worker version `2fd1cfb0-2bad-49ee-a52d-394aa9c7372c` และทดสอบธุรกรรมจำลองบน URL จริงผ่านแล้ว DNS ของ `letsgoja.com`, Preview URL/ฐาน preview, LINE channel จริงบน iOS/Android และการรับชำระเงินจริงยังไม่พร้อม ดูรายละเอียดใน [คู่มือ release](docs/cloudflare-release.md)
+Production ref `nsuftclahdomrlhfkmmg` มี 21 ตาราง เปิด RLS ครบ และมีข้อมูล DEMO ตามอนุมัติแล้ว เผยแพร่ Worker version `5ba49437-59c1-4974-a155-053ae5f5a4f3` แก้หน้าเว็บที่เกิน CPU ระหว่าง SSR ด้วย client-only wrapper ตรวจ HTML 6 เส้นทางและ RSC ได้ 200 และทดสอบธุรกรรมจำลองบนรุ่นนี้ซ้ำผ่านแล้ว DNS ของ `letsgoja.com`, Preview URL/ฐาน preview, LINE channel จริงบน iOS/Android และการรับชำระเงินจริงยังไม่พร้อม รอบนี้ยังไม่ได้ตรวจภาพในเบราเซอร์ ดูรายละเอียดใน [คู่มือ release](docs/cloudflare-release.md)

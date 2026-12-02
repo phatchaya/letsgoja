@@ -71,13 +71,17 @@ Production seed เฉพาะที่อนุมัติรันสำเ�
 
 ## ผลเผยแพร่จริง 2 ธันวาคม 2569
 
-- Worker `letsgoja` version `2fd1cfb0-2bad-49ee-a52d-394aa9c7372c`; upload/deploy สำเร็จบน URL ชั่วคราวข้างต้น ไม่เปลี่ยน DNS
-- Unit tests 85/85 ผ่าน ไม่มีข้อข้าม; OpenNext production build ผ่าน; ตรวจ artifact 1,552 ไฟล์ไม่พบค่าลับหรือ dotenv และ env fallback ทั้งสามชุดว่าง
+- Worker `letsgoja` version ล่าสุด `5ba49437-59c1-4974-a155-053ae5f5a4f3`; upload/deploy สำเร็จบน URL ชั่วคราวข้างต้น ไม่เปลี่ยน DNS
+- Unit tests 85/85 ผ่าน ไม่มีข้อข้าม; OpenNext production build ผ่าน; ตรวจ artifact ล่าสุด 1,553 ไฟล์ไม่พบค่าลับหรือ dotenv และ env fallback ทั้งสามชุดว่าง
 - `/api/state` บนเว็บจริงตอบ 200 สามครั้งต่อเนื่อง เห็น 10 โรงแรมและ 24 ประกาศใน environment production
 - HTTP smoke ค้นหาและเทียบ 5 ร้าน, ล็อกอินผู้ซื้อสองคน/ผู้ขาย/แอดมินด้วย Secure HttpOnly SameSite cookie, ชำระจำลอง ส่งวอยเชอร์ส่วนตัว และยืนยันรับผ่าน
 - ราคาขาย 299,000 สตางค์: ledger มี hold 299,000, fee 29,900 และ payout 269,100 อย่างละหนึ่งรายการ ผู้ซื้อรายอื่นเข้าวอยเชอร์ไม่ได้ และ public snapshot ไม่มีข้อมูลส่วนตัว
 - ผู้ซื้อสอง session จองใบสุดท้ายพร้อมกัน: หนึ่งคน HTTP 200 อีกคน HTTP 409 ยกเลิก reservation ของการทดสอบแล้วและคืนจำนวนว่างเป็น 1
 - คำสั่งทดสอบเฉพาะข้อมูล DEMO ที่ได้รับอนุมัติ: `node --env-file=.env.production --import tsx scripts/test-web-demo.ts --confirm-production-web-demo-test` ไม่มี migration หรือข้อมูล local ถูกนำลง Production
+
+การตรวจ HTML หลัง deploy ครั้งแรกพบ HTTP 503 / error 1102 แม้ API ผ่าน: live log ยืนยัน `exceededCpu` ที่ 10 ms ระหว่าง render หน้าเว็บ จึงแยก Marketplace ผ่าน client wrapper `next/dynamic` ที่ `ssr:false` โดยไม่เปลี่ยน API หรือ routing และไม่อัปเกรดแพ็กเกจ หลัง rebuild/deploy ตรวจ `/`, `/hotels`, `/login`, `/hotels/webdemo-movenpick`, `/offers/webdemo-movenpick-1`, `/orders/read-only-smoke` ได้ HTML 200 สองรอบ และ RSC ได้ `text/x-component` 200 คำขอ RSC มี canonical redirect ภายใน origin เดิมก่อนตอบสำเร็จ ชุด unit และซื้อขายจำลองรันซ้ำบนรุ่นแก้ไขผ่านทั้งหมด
+
+รัน `node scripts/test-web-pages.mjs` เพื่อตรวจ HTTP ของหน้าเว็บ/ไฟล์ CSS/JS แบบ read-only ผลบนรุ่นล่าสุดผ่าน 10/10 checks ไม่มีข้อผิดพลาด รอบนี้ยังไม่มีผล visual QA หรือ screenshot บนเบราเซอร์ เนื่องจากคำสั่งเปิดเบราเซอร์ไม่ได้รับอนุญาต การตรวจ HTML ไม่ใช่การตรวจ hydration หรือหน้าจอจริง
 
 Build ที่ล้มในภาพเป็นประวัติเดิมก่อน repository มี commit แรก การเผยแพร่รอบนี้ใช้ bundle ที่ build และตรวจในเครื่องผ่าน CLI สำเร็จ ไม่เปิด Auto Builds
 

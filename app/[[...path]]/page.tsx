@@ -1,2 +1,2 @@
-import Marketplace from '../../components/marketplace';
-export default function Page() { return <Marketplace />; }
+import MarketplaceClient from '../../components/marketplace-client';
+export default function Page() { return <MarketplaceClient />; }

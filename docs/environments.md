@@ -50,7 +50,7 @@ Production ใช้ `APP_ENV=production` และ `NEXT_PUBLIC_APP_URL=https:/
 
 Workers อ่าน `LETSGOJA_DB` จาก OpenNext request context เท่านั้น โดยชี้ Hyperdrive `letsgoja-postgres` ID `8460a0617ec34fe698881512a619f675` ต้นทางเป็น Supabase ของโปรเจกต์นี้ ใช้ `verify-full` กับ public Supabase CA, ปิด query cache และกำหนด origin connection limit 10 หากไม่มี binding จะหยุดโดยไม่ fallback ไป direct database และไม่ใช้ socket ข้าม request ส่วน Node ใช้ direct PostgreSQL พร้อม CA และตรวจ certificate/hostname; local ไม่ใช้ TLS
 
-`.env.production` และ runtime secrets ของ Worker ตั้งครบแล้ว ตรวจ PostgreSQL แบบ read-only ผ่าน TLS และอ่านได้ 21 ตาราง workerd ในเครื่องและ API บน URL จริงได้ 200 สามครั้งต่อเนื่อง เผยแพร่ version `2fd1cfb0-2bad-49ee-a52d-394aa9c7372c` และทดสอบ login/logout, ซื้อขายจำลอง, ledger และการแย่งใบสุดท้ายผ่านแล้ว ดูหลักฐานในคู่มือ release
+`.env.production` และ runtime secrets ของ Worker ตั้งครบแล้ว ตรวจ PostgreSQL แบบ read-only ผ่าน TLS และอ่านได้ 21 ตาราง workerd ในเครื่องและ API บน URL จริงได้ 200 สามครั้งต่อเนื่อง เผยแพร่ version `5ba49437-59c1-4974-a155-053ae5f5a4f3` และทดสอบ login/logout, ซื้อขายจำลอง, ledger และการแย่งใบสุดท้ายผ่านแล้ว หน้าเว็บใช้ client-only wrapper เพื่อลด CPU ระหว่าง SSR ตรวจ HTML 6 เส้นทางและ RSC ได้ 200 ดูหลักฐานในคู่มือ release
 
 แยก build ของ preview/production เพราะ `NEXT_PUBLIC_*` ถูกฝังตอน build ใช้ไฟล์ build ที่มีค่าสาธารณะและ `DATABASE_URL`/`SESSION_SECRET` แบบ sentinel แทนค่าลับจริง ตาม [คู่มือ release](cloudflare-release.md) ตัวเปิด OpenNext ปิด env extractor ที่อ่าน dotenv ซ้ำ จากนั้นลบสำเนา dotenv ใน artifact และยืนยัน fallback ว่าง `npm run cf:build` ทำเฉพาะ build/ตรวจ artifact ไม่ login, migrate หรือ deploy
 
