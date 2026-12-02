@@ -1,6 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import type {PoolClient} from 'pg';
-import {query,tx} from './db';
+import {inTransaction,query,tx,withClient} from './db';
 import {amounts,bangkokDay,dateDay,directComparison,sellerComparison} from './pricing';
 import type {User} from './types';
 
@@ -49,19 +49,23 @@ export async function pricingPreview(input:any){
 }
 
 export async function snapshot(user?:User|null):Promise<any>{
-  await expireReservations();
-  const isAdmin=user?.role==='admin';
-  const [hotels,offers,stores,settings,rates,orders,cases,notices,favorites]=await Promise.all([
-    query('select data from hotels order by id'),
-    query(offerSelect+" where (o.status='approved' and s.status='approved') or $1=true or s.owner_id=$2 order by o.created_at,o.id",[isAdmin,user?.id??'']),
-    query("select * from stores where status='approved' or $1=true or owner_id=$2 order by created_at,id",[isAdmin,user?.id??'']),
-    query('select fee_bps from settings where id=1'),
-    query("select *,to_char(stay_date,'YYYY-MM-DD') stay_date,to_char(valid_until,'YYYY-MM-DD') valid_until from direct_rates order by checked_at desc"),
-    user?query(`select o.*,d.tracking,d.carrier,(select coalesce(jsonb_agg(u.secret order by u.id) filter(where u.secret is not null),'[]') from voucher_units u where u.order_id=o.id) codes from orders o join stores s on s.id=o.store_id left join lateral(select * from deliveries where order_id=o.id order by created_at desc limit 1)d on true where $1=true or o.buyer_id=$2 or s.owner_id=$2 order by o.created_at desc`,[isAdmin,user.id]):Promise.resolve({rows:[]}),
-    user?query('select c.* from cases c join orders o on o.id=c.order_id join stores s on s.id=o.store_id where $1=true or c.buyer_id=$2 or s.owner_id=$2 order by c.created_at desc',[isAdmin,user.id]):Promise.resolve({rows:[]}),
-    user?query('select * from notifications where user_id=$1 order by created_at desc limit 100',[user.id]):Promise.resolve({rows:[]}),
-    user?query('select hotel_id from favorites where user_id=$1',[user.id]):Promise.resolve({rows:[]})
-  ]);
+  return withClient(client => readSnapshot(client, user));
+}
+
+async function readSnapshot(client: PoolClient, user?: User | null): Promise<any> {
+  // Commit stock expiry before the reads so row locks are released immediately.
+  await inTransaction(client, expire);
+  const isAdmin = user?.role === 'admin';
+  // One Worker request owns this socket. Submit queries sequentially on it.
+  const hotels = await client.query('select data from hotels order by id');
+  const offers = await client.query(offerSelect+" where (o.status='approved' and s.status='approved') or $1=true or s.owner_id=$2 order by o.created_at,o.id",[isAdmin,user?.id??'']);
+  const stores = await client.query("select * from stores where status='approved' or $1=true or owner_id=$2 order by created_at,id",[isAdmin,user?.id??'']);
+  const settings = await client.query('select fee_bps from settings where id=1');
+  const rates = await client.query("select *,to_char(stay_date,'YYYY-MM-DD') stay_date,to_char(valid_until,'YYYY-MM-DD') valid_until from direct_rates order by checked_at desc");
+  const orders = user ? await client.query(`select o.*,d.tracking,d.carrier,(select coalesce(jsonb_agg(u.secret order by u.id) filter(where u.secret is not null),'[]') from voucher_units u where u.order_id=o.id) codes from orders o join stores s on s.id=o.store_id left join lateral(select * from deliveries where order_id=o.id order by created_at desc limit 1)d on true where $1=true or o.buyer_id=$2 or s.owner_id=$2 order by o.created_at desc`,[isAdmin,user.id]) : {rows: []};
+  const cases = user ? await client.query('select c.* from cases c join orders o on o.id=c.order_id join stores s on s.id=o.store_id where $1=true or c.buyer_id=$2 or s.owner_id=$2 order by c.created_at desc',[isAdmin,user.id]) : {rows: []};
+  const notices = user ? await client.query('select * from notifications where user_id=$1 order by created_at desc limit 100',[user.id]) : {rows: []};
+  const favorites = user ? await client.query('select hotel_id from favorites where user_id=$1',[user.id]) : {rows: []};
   const mappedRates=rates.rows.map(rateMap);
   const mappedOffers=offers.rows.map(offerMap).map(o=>{
     const candidates=mappedRates.filter(r=>r.hotelId===o.hotelId&&r.room===o.room);
@@ -72,11 +76,13 @@ export async function snapshot(user?:User|null):Promise<any>{
   });
   const result:any={hotels:hotels.rows.map(r=>r.data),offers:mappedOffers,stores:stores.rows.map(r=>storeMap(r,isAdmin||r.owner_id===user?.id)),orders:orders.rows.map(orderMap),cases:cases.rows.map(r=>({id:r.id,orderId:r.order_id,buyerId:r.buyer_id,reason:r.reason,status:r.status,resolution:r.resolution,adminReason:r.admin_reason,createdAt:r.created_at,resolvedAt:r.resolved_at})),notifications:notices.rows.map(r=>({id:r.id,orderId:r.order_id,message:r.message,createdAt:r.created_at})),favorites:favorites.rows.map(r=>r.hotel_id),settings:{feeBps:settings.rows[0]?.fee_bps??1000}};
   if(user){
-    const balance=await query(`select coalesce(sum(case when l.kind='payout' then l.amount else 0 end),0)::bigint paid from ledger l join stores s on s.id=l.store_id where s.owner_id=$1`,[user.id]);
+    const balance=await client.query(`select coalesce(sum(case when l.kind='payout' then l.amount else 0 end),0)::bigint paid from ledger l join stores s on s.id=l.store_id where s.owner_id=$1`,[user.id]);
     result.balance={paid:Number(balance.rows[0].paid),pending:result.orders.filter((o:any)=>o.buyerId!==user.id&&['paid','sent','disputed'].includes(o.status)).reduce((sum:number,o:any)=>sum+o.net,0)};
   }
   if(isAdmin){
-    const [users,audits,entries]=await Promise.all([query('select id,email,name,role,phone,address,avatar from users order by created_at'),query('select * from audit_logs order by created_at desc limit 300'),query('select * from ledger order by created_at desc')]);
+    const users = await client.query('select id,email,name,role,phone,address,avatar from users order by created_at');
+    const audits = await client.query('select * from audit_logs order by created_at desc limit 300');
+    const entries = await client.query('select * from ledger order by created_at desc');
     result.admin={users:users.rows,rates:mappedRates,audit:audits.rows.map(r=>({id:r.id,actorId:r.actor_id,action:r.action,targetId:r.target_id,reason:r.reason,data:r.data,createdAt:r.created_at})),ledger:entries.rows};
   }
   return result;

@@ -47,11 +47,18 @@ export const pool={async end(){
 export function query<T extends QueryResultRow=any>(text:string,values:any[]=[]){
   return withPool(database=>database.query<T>(text,values));
 }
-export async function tx<T>(fn:(client:PoolClient)=>Promise<T>):Promise<T>{
+export async function withClient<T>(fn:(client:PoolClient)=>Promise<T>):Promise<T>{
   return withPool(async database=>{
     const client=await database.connect();
-    try{await client.query('begin');const result=await fn(client);await client.query('commit');return result;}
-    catch(error){await client.query('rollback');throw error;}
+    try{return await fn(client);}
     finally{client.release();}
   });
+}
+export async function inTransaction<T>(client:PoolClient,fn:(client:PoolClient)=>Promise<T>):Promise<T>{
+  await client.query('begin');
+  try{const result=await fn(client);await client.query('commit');return result;}
+  catch(error){await client.query('rollback');throw error;}
+}
+export async function tx<T>(fn:(client:PoolClient)=>Promise<T>):Promise<T>{
+  return withClient(client=>inTransaction(client,fn));
 }
