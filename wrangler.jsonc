@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // The owner identified the existing production worker as letsgoja; cloud settings are unverified.
+  // Existing production worker/account confirmed in the owner's Cloudflare Dashboard.
   // The local build name is separate; the preview worker name remains an unverified example.
   // Never create a second worker automatically from an example name.
   "name": "letsgoja-local-build",
@@ -23,11 +23,12 @@
     },
     "production": {
       "name": "letsgoja",
+      "account_id": "bbd83e5758fe344f363d14faea8dd836",
       "workers_dev": false,
       "preview_urls": false,
       "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "letsgoja" }],
-      // No route, DNS, account ID, resources, credentials or deployment are created.
+      // Preserve the existing domain; no DNS/route or other resource is created here.
       "vars": {
         "APP_ENV": "production",
         "NEXT_PUBLIC_APP_URL": "https://letsgoja.com",

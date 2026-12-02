@@ -68,13 +68,13 @@ npm run dev
 | --- | --- | --- | --- |
 | local | http://localhost:3001 หรือ URL ใน terminal | CLI letsgoja; API127.0.0.1:55421, DB55422 | ในเครื่องเท่านั้น |
 | preview | รอ Preview URL จริง | รอโปรเจกต์ทดสอบ/Preview Branch แยก | รอตั้งค่า |
-| production | วางแผน https://letsgoja.com | nsuftclahdomrlhfkmmg.supabase.co | ยังไม่ migrate/deploy/DNS |
+| production | วางแผน https://letsgoja.com | nsuftclahdomrlhfkmmg.supabase.co | schema พร้อม 21 ตาราง; ยังไม่เชื่อมแอป/deploy/DNS |
 
 ดู [docs/environments.md](docs/environments.md) สำหรับตำแหน่งกรอกค่า `APP_ENV` เลือกชุดโดยตรง; `NODE_ENV=production` ใช้กับ preview ได้ แยก frontend `NEXT_PUBLIC_APP_URL`, API `NEXT_PUBLIC_SUPABASE_URL`, publishable key และ server `DATABASE_URL` ซึ่งต้องเป็นโปรเจกต์เดียวกัน Guard บล็อก production ref ใน local/preview ทั้ง API URL และ direct/pooler database URL
 
 บน Cloudflare ต้องกำหนด `NEXT_PUBLIC_*` แยกชุด **ก่อน build** และตั้ง runtime vars/secrets ชุดเดียวกัน เก็บ `DATABASE_URL`/`SESSION_SECRET` เป็น secret ใช้ OpenNext Workers + nodejs_compat มี config แต่ไม่มี deploy script/account/route/DNS รอบนี้ build bundle เท่านั้น
 
-ปลายทางที่เจ้าของระบุคือ Supabase ref **nsuftclahdomrlhfkmmg**, โดเมน **letsgoja.com**, Cloudflare Worker **letsgoja**; ยังไม่ได้ตรวจ cloud settings หรือ deploy และไม่สร้าง cloud project ซ้ำ
+ปลายทางที่เจ้าของระบุคือ Supabase ref **nsuftclahdomrlhfkmmg**, โดเมน **letsgoja.com**, Cloudflare Worker **letsgoja**; ปิด Cloudflare Builds ตามที่เจ้าของอนุมัติแล้ว และไม่สร้าง cloud project ซ้ำ ดู [ผลตรวจ migration Production](docs/production-migration.md) สำหรับฐานข้อมูลที่สร้างตามอนุมัติ
 
 ## ทดสอบ
 
@@ -111,4 +111,4 @@ Browser tests ใช้ Chrome บน Mac `/Applications/Google Chrome.app/Conte
 
 Local app ที่ส่งมอบ: http://localhost:3001 — Supabase API http://127.0.0.1:55421 (CLI project letsgoja)
 
-ยังไม่ตรวจบนบริการจริง: Preview URL/ฐาน preview, Supabase production ref nsuftclahdomrlhfkmmg, Cloudflare Worker runtime/deployment/DNS, LINE iOS/Android/channel จริง และการรับชำระเงินจริง รอเจ้าของยืนยันปลายทางก่อนดำเนินการ
+ตรวจ schema บน Supabase production ref nsuftclahdomrlhfkmmg แล้วตามอนุมัติ: 21 ตาราง เปิด RLS ครบ ไม่มีข้อมูลทดลอง แอปยังใช้ local จนตั้งค่าการเชื่อมต่อ Production ฝั่ง server ครบ ยังไม่ตรวจ Preview URL/ฐาน preview, Cloudflare Worker runtime/deployment/DNS, LINE iOS/Android/channel จริง และการรับชำระเงินจริง เจ้าของอนุมัติให้เผยแพร่แล้ว แต่ยังติด DATABASE_URL ที่ว่าง, การล็อกอิน Cloudflare แบบแยกโปรเจกต์ และ DNS ของโดเมน
