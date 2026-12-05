@@ -2,7 +2,6 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Mutate, Offer, Field, Head, Badge, Demo, Product, Amount, Empty, AuthNeeded, money, date, Icon } from './ui';
-import { VoucherImageImport, voucherFieldLabels } from './voucher-image-import';
 import { VoucherDetailsRows } from './voucher-details';
 import { stayDayLabels, voucherStayDays, type VoucherStayDay } from '../lib/voucher-details';
 import type { VoucherSuggestions } from '../lib/voucher-import';
@@ -122,7 +121,6 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
         </select>;
     }
     const offer = { ...draft, price: Math.round(draft.price * 100), storeName: store?.name || '', blackouts: draft.blackouts.split(',').map(s => s.trim()).filter(Boolean) } as unknown as Offer; return <><Head title={initial ? 'แก้ไขประกาศวอยเชอร์' : 'ตั้งราคาวอยเชอร์'} body="เทียบเงื่อนไขใกล้กัน เลือกราคาของคุณ และตรวจตัวอย่างก่อนส่ง"><Demo /></Head><form className="offer-editor split-grid" onSubmit={e => { e.preventDefault(); if (!importBlocked && (!imported || reviewed)) setPreview(true); }}><div className="stack">
-    <VoucherImageImport hotels={state.hotels} canApplyAutomatically={() => !dirty.current} onApply={applyVoucher} onBlocked={setImportBlocked} />
     <section className="panel"><h2>โรงแรมและสิทธิ์ที่ขาย</h2><Field label="โรงแรม"><select required value={draft.hotelId} onChange={e => set('hotelId', e.target.value)}><option value="">เลือกโรงแรม</option>{state.hotels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></Field><Field label="รูมไทป์">{input('room', 'text', { required: true, maxLength: 100, list: 'room-types' })}<datalist id="room-types">{Array.from(new Set(state.offers.filter(o => o.hotelId === draft.hotelId).map(o => o.room))).map(room => <option key={room} value={room}/>)}</datalist></Field><div className="form-grid"><Field label="จำนวนคืนต่อใบ">{input('nights', 'number', { min: 1, max: 30, required: true })}</Field><Field label="จำนวนผู้ใหญ่">{input('guests', 'number', { min: 1, max: 12, required: true })}</Field><Field label="วันหมดอายุ">{input('expires', 'date', { required: true, min: new Date().toISOString().slice(0, 10) })}</Field><Field label="จำนวนใบทั้งหมด">{input('quantity', 'number', { min: 1, max: 1000, required: true })}</Field></div><div className="form-grid">
         <Field label="วันเริ่มใช้สิทธิ์">{input('validFrom', 'date', { max: draft.expires || undefined })}</Field>
         <Field label="อีเมลสำหรับจอง">{input('bookingEmail', 'email', { maxLength: 254 })}</Field>
