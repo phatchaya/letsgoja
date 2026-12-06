@@ -117,8 +117,16 @@ test('seller manages and resumes a private draft on mobile', async ({page}) => {
  await login(page,'seller@letsgoja.test');
  await page.goto('/merchant');
  await page.getByRole('button',{name:'ตั้งราคาและลงขาย',exact:true}).click();
- await page.getByLabel('ค้นหาโรงแรม',{exact:true}).fill('Mövenpick');
- await page.getByLabel('โรงแรม',{exact:true}).selectOption('movenpick');
+ await expect(page.getByLabel('ค้นหาโรงแรม',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('ไม่พบโรงแรมหรือประเภทห้อง',{exact:true})).toHaveCount(0);
+ await page.getByLabel('โรงแรม',{exact:true}).fill('A');
+ await expect(page.getByRole('option',{name:/Amari/}).first()).toBeVisible();
+ await expect(page.getByRole('option',{name:/Mövenpick/})).toHaveCount(0);
+ await page.getByLabel('โรงแรม',{exact:true}).fill('Mö');
+ await expect(page.getByRole('listbox')).toBeVisible();
+ await expect(page.getByRole('option',{name:/Mövenpick/})).toBeVisible();
+ await page.getByRole('option',{name:/Mövenpick/}).click();
+ await expect(page.getByLabel('โรงแรม',{exact:true})).toHaveValue(/Mövenpick/);
  const room='ห้องทดสอบ '+Date.now();
  await page.getByLabel('รูมไทป์',{exact:true}).fill(room);
  await page.getByRole('button',{name:'ถัดไป',exact:true}).click();
@@ -141,7 +149,7 @@ test('agency opens a shop and previews an offer before admin approval', async ({
  await owner.goto('/merchant');await owner.getByLabel('ชื่อร้านสาธารณะ').fill(storeName);await owner.getByLabel('ประเภทร้าน',{exact:true}).selectOption('agency');await owner.getByLabel('แนะนำร้าน',{exact:true}).fill('เอเจนซี่ตัวอย่างสำหรับตรวจโฟลว์เปิดร้านและลงขายหลายใบ');await owner.getByLabel('ผู้ประสานงานภายใน (เฉพาะร้านและแอดมิน)',{exact:true}).fill('ผู้ประสานงานทดสอบ');await owner.getByLabel('แหล่งที่มาวอยเชอร์ (เฉพาะร้านและแอดมิน)',{exact:true}).fill('วอยเชอร์จำลองจากโรงแรมสำหรับทดสอบ');await owner.getByRole('button',{name:'ส่งข้อมูลร้านให้แอดมินตรวจสอบ',exact:true}).click();await expect(owner.getByText('ส่งข้อมูลแล้ว กำลังรอแอดมินตรวจสอบร้าน',{exact:true})).toBeVisible();
  await login(admin,'admin@letsgoja.test');await admin.goto('/admin');const storeCard=admin.locator('article').filter({has:admin.getByRole('heading',{name:storeName,exact:true})});await storeCard.getByLabel('ผลการตรวจ',{exact:true}).selectOption('approved');await storeCard.getByLabel('เหตุผล / บันทึกการตรวจ',{exact:true}).fill('ตรวจข้อมูลร้านทดสอบครบถ้วน');await storeCard.getByRole('button',{name:'บันทึกผลตรวจ',exact:true}).click();await expect(storeCard.getByText('อนุมัติแล้ว',{exact:true})).toBeVisible();
  await owner.reload();await owner.getByRole('button',{name:'ตั้งราคาและลงขาย',exact:true}).click();
- await owner.getByLabel('โรงแรม',{exact:true}).selectOption('movenpick');
+ await owner.getByLabel('โรงแรม',{exact:true}).fill('Mö');await owner.getByRole('option',{name:/Mövenpick/}).click();
  await owner.getByLabel('รูมไทป์',{exact:true}).fill('Deluxe Sea View');
  await owner.getByRole('button',{name:'ถัดไป',exact:true}).click();
  await owner.getByLabel('รวมอาหารเช้า',{exact:true}).selectOption('true');

@@ -296,3 +296,4 @@ form.split-grid > aside .notice + button {
   .seller-steps { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
 .bank-account{display:flex;align-items:center;gap:1rem;padding:1rem;border:1px solid #b9e2c9;border-radius:16px;background:#f2fff6;flex-wrap:wrap}.bank-account .button{margin-left:auto}.bank-logo{width:56px;height:56px;object-fit:contain;border-radius:10px;background:white;padding:4px}.bank-account p{margin:.2rem 0 0}.bank-choice{padding:1rem 0}
+.seller-hotel-combobox{position:relative}.seller-hotel-suggestions{position:absolute;z-index:20;top:calc(100% + 4px);left:0;right:0;max-height:18rem;overflow:auto;background:#fff;border:1px solid #7888a7;border-radius:12px;box-shadow:0 12px 24px #10204a22}.seller-hotel-suggestions button{display:block;width:100%;padding:.8rem 1rem;text-align:left;border:0;background:#fff;color:#18203b;cursor:pointer}.seller-hotel-suggestions button:hover,.seller-hotel-suggestions button.active{background:#eaf0ff}

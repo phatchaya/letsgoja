@@ -52,7 +52,7 @@ type Draft = {
     rooms: number; childCount: number; inclusions: string; bookBy: string; cancellationTerms: string;
     weekendSurcharge: number; extraBedCharge: number; childSurcharge: number;
     cost: string; dispatchDays: number; shippingFeeType: string; deliveryMode: string;
-    requestedHotel: string; requestedRoom: string; resaleConfirmed: boolean; publishOnApproval: boolean;
+    resaleConfirmed: boolean; publishOnApproval: boolean;
 };
 export function OfferEditor({ initial, state, mutate, onDone }: {
     initial?: Offer;
@@ -79,12 +79,15 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
         weekendSurcharge: (initial?.weekendSurcharge ?? 0)/100, extraBedCharge: (initial?.extraBedCharge ?? 0)/100,
         childSurcharge: (initial?.childSurcharge ?? 0)/100, cost: initial?.cost == null ? '' : String(initial.cost / 100),
         dispatchDays: initial?.dispatchDays ?? 0, shippingFeeType: initial?.shippingFeeType ?? 'per-order',
-        deliveryMode: initial?.deliveryMode ?? 'manual', requestedHotel:'', requestedRoom:'',
+        deliveryMode: initial?.deliveryMode ?? 'manual',
         resaleConfirmed: initial?.resaleConfirmed ?? false, publishOnApproval: initial?.publishOnApproval ?? true,
         ...initial?.draftData,
     }));
     const [step, setStep] = useState(1);
-    const [hotelQuery, setHotelQuery] = useState('');
+    const [hotelQuery, setHotelQuery] = useState(() => state.hotels.find(h=>h.id===(initial?.draftData?.hotelId??initial?.hotelId))?.name??'');
+    const [hotelSuggestionsOpen,setHotelSuggestionsOpen] = useState(false);
+    const [hotelSuggestionIndex,setHotelSuggestionIndex] = useState(0);
+    const [hotelError,setHotelError] = useState('');
     const [dirty, setDirty] = useState(false);
     const [preview, setPreview] = useState(false), [busy, setBusy] = useState(false);
     const [savedPhotos, setSavedPhotos] = useState<string[]>(initial?.reviewPhotos ?? []);
@@ -163,10 +166,16 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
         </select>;
     }
     const steps = ['โรงแรมและห้องพัก', 'รายละเอียดวอยเชอร์', 'ราคาและจำนวน', 'ไฟล์และตัวอย่าง'];
-    const hotelOptions = state.hotels.filter(h=> h.id===draft.hotelId
-        || [h.name,h.thai,h.city,h.area].join(' ').toLowerCase().includes(hotelQuery.trim().toLowerCase()));
+    const hotelPrefix=hotelQuery.trim().toLocaleLowerCase();
+    const hotelOptions=hotelPrefix&&!draft.hotelId?state.hotels.filter(h=>
+        [h.name,h.thai].some(name=>String(name??'').replace(/^\[DEMO\]\s*/i,'').toLocaleLowerCase().startsWith(hotelPrefix))
+    ).slice(0,8):[];
+    function chooseHotel(id:string,name:string){
+        set('hotelId',id);setHotelQuery(name);setHotelSuggestionsOpen(false);setHotelError('');setHotelSuggestionIndex(0);
+    }
     const offer = { ...draft, price: Math.round(draft.price * 100), storeName: store?.name || '', blackouts: draft.blackouts.split(',').map(s => s.trim()).filter(Boolean) } as unknown as Offer; return <><Head title={initial ? 'แก้ไขประกาศวอยเชอร์' : 'ตั้งราคาวอยเชอร์'} body="เทียบเงื่อนไขใกล้กัน เลือกราคาของคุณ และตรวจตัวอย่างก่อนส่ง"><Demo /></Head><ol className="seller-steps" aria-label="ขั้นตอนลงประกาศ">{steps.map((label,i)=><li key={label} aria-current={step===i+1?"step":undefined}>{i+1}. {label}</li>)}</ol><form className="offer-editor stack" onSubmit={e => {
         e.preventDefault();
+        if (step===1&&!draft.hotelId){setHotelError('กรุณาเลือกโรงแรมจากรายการที่แนะนำ');document.getElementById('seller-hotel-name')?.focus();return;}
         if (step<4) {setStep(step+1);return;}
         if (!vouchersReady) {
             setVoucherError(`กรุณาแนบไฟล์วอยเชอร์ให้ครบ ${draft.quantity} ไฟล์`);
@@ -175,15 +184,10 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
         }
         setPreview(true);
     }}><div className="stack">
-    {step===1 && <>    <section className="panel"><h2>โรงแรมและห้องพัก</h2><Field label="ค้นหาโรงแรม"><input type="search" value={hotelQuery} onChange={e=>setHotelQuery(e.target.value)} placeholder="ชื่อหรือจังหวัด"/></Field><Field label="โรงแรม"><select required value={draft.hotelId} onChange={e => {set('hotelId', e.target.value);set('room','');}}><option value="">เลือกโรงแรม</option>{hotelOptions.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></Field><Field label="รูมไทป์">{input('room', 'text', { required: true, maxLength: 100, list: 'room-types' })}<datalist id="room-types">{Array.from(new Set([...(hotel?.rooms??[]),...state.offers.filter(o => o.hotelId === draft.hotelId).map(o => o.room)])).map(room => <option key={room} value={room}/>)}</datalist></Field>
+    {step===1 && <>    <section className="panel"><h2>โรงแรมและห้องพัก</h2><div className="field"><label htmlFor="seller-hotel-name">โรงแรม</label><div className="seller-hotel-combobox"><input id="seller-hotel-name" type="text" role="combobox" aria-autocomplete="list" aria-expanded={hotelSuggestionsOpen&&hotelOptions.length>0} aria-controls="seller-hotel-suggestions" aria-invalid={!!hotelError} autoComplete="off" required value={hotelQuery} placeholder="พิมพ์ชื่อโรงแรม เช่น Amari" onFocus={()=>setHotelSuggestionsOpen(true)} onChange={e=>{setHotelQuery(e.target.value);set('hotelId','');setHotelSuggestionsOpen(true);setHotelSuggestionIndex(0);setHotelError('');}} onKeyDown={e=>{if(e.key==='Escape'){setHotelSuggestionsOpen(false);}else if(e.key==='ArrowDown'&&hotelOptions.length){e.preventDefault();setHotelSuggestionIndex(i=>(i+1)%hotelOptions.length);}else if(e.key==='ArrowUp'&&hotelOptions.length){e.preventDefault();setHotelSuggestionIndex(i=>(i-1+hotelOptions.length)%hotelOptions.length);}else if(e.key==='Enter'&&hotelSuggestionsOpen&&hotelOptions.length){e.preventDefault();const h=hotelOptions[hotelSuggestionIndex];chooseHotel(h.id,h.name);}}}/>{hotelSuggestionsOpen&&hotelOptions.length>0&&<div id="seller-hotel-suggestions" role="listbox" className="seller-hotel-suggestions">{hotelOptions.map((h,i)=><button type="button" role="option" aria-selected={i===hotelSuggestionIndex} className={i===hotelSuggestionIndex?'active':''} key={h.id} onClick={()=>chooseHotel(h.id,h.name)}>{h.name}{h.city?` · ${h.city}`:''}</button>)}</div>}</div>{hotelError&&<small className="error" role="alert">{hotelError}</small>}</div><Field label="รูมไทป์">{input('room', 'text', { required: true, maxLength: 100, placeholder:'พิมพ์ประเภทห้องตามวอยเชอร์' })}</Field>
         {hotel && <div className="seller-hotel"><img src={hotel.img} alt=""/><p>{hotel.name} · {hotel.city}<br/>{hotel.description}</p></div>}
         <Field label="ประเภทวอยเชอร์"><select value={draft.type} onChange={e=>set('type',e.target.value)}>
             <option value="digital">E-Voucher</option><option value="paper">ฉบับกระดาษ</option></select></Field>
-        <details><summary>ไม่พบโรงแรมหรือประเภทห้อง</summary>
-            <Field label="ชื่อโรงแรมที่ขอเพิ่ม">{input('requestedHotel','text',{maxLength:200})}</Field>
-            <Field label="ชื่อประเภทห้องที่ขอเพิ่ม">{input('requestedRoom','text',{maxLength:200})}</Field>
-            <p>บันทึกฉบับร่างเพื่อส่งข้อมูลให้แอดมินตรวจสอบ</p>
-        </details>
         </section></>}
     {step===2 && <section className="panel stack"><h2>เงื่อนไขการใช้วอยเชอร์</h2><div className="form-grid"><Field label="จำนวนคืนต่อใบ">{input('nights', 'number', { min: 1, max: 30, required: true })}</Field><Field label="จำนวนผู้ใหญ่">{input('guests', 'number', { min: 1, max: 12, required: true })}</Field><Field label="วันหมดอายุ">{input('expires', 'date', { required: true, min: new Date().toISOString().slice(0, 10) })}</Field></div><div className="form-grid">
         <Field label="วันเริ่มใช้สิทธิ์">{input('validFrom', 'date', { max: draft.expires || undefined })}</Field>
