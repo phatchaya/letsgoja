@@ -30,6 +30,13 @@ test("local accepts loopback app, API and PostgreSQL independently", () => {
   assert.equal(config.supabaseUrl, "http://127.0.0.1:55421");
 });
 
+test("Opn test mode rejects live keys and production",()=>{
+  assert.equal(validateEnvironment({...local,PAYMENTS_MODE:'opn_test',OPN_TEST_SECRET_KEY:'skey_test_abc123'}).paymentsMode,'opn_test');
+  assert.throws(()=>validateEnvironment({...local,PAYMENTS_MODE:'opn_test',OPN_TEST_SECRET_KEY:'skey_live_abc123'}),/OPN_TEST_SECRET_KEY/);
+  const production={...preview,APP_ENV:'production',NEXT_PUBLIC_APP_URL:'https://letsgoja.app',NEXT_PUBLIC_SUPABASE_URL:`https://${productionRef}.supabase.co`,DATABASE_URL:`postgresql://postgres.${productionRef}:secret@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres`,PAYMENTS_MODE:'opn_test',OPN_TEST_SECRET_KEY:'skey_test_abc123'};
+  assert.throws(()=>validateEnvironment(production),/APP_ENV=local/);
+});
+
 for (const appEnv of ["local", "preview"]) {
   const base = appEnv === "local" ? local : preview;
   test(`${appEnv} rejects the production Supabase API`, () => {

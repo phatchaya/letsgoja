@@ -4,7 +4,7 @@
   // The local build name is separate; the preview worker name remains an unverified example.
   // Never create a second worker automatically from an example name.
   "name": "letsgoja-local-build",
-  "main": ".open-next/worker.js",
+  "main": "custom-worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
@@ -27,9 +27,11 @@
       // Keep the existing workers.dev hostname available for bookmarked links.
       "workers_dev": true,
       "preview_urls": false,
+      "triggers": { "crons": ["0 2 * * *"] },
       "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "letsgoja" }],
       "hyperdrive": [{ "binding": "LETSGOJA_DB", "id": "8460a0617ec34fe698881512a619f675", "remote": true }],
+      "r2_buckets": [{ "binding": "REVIEW_PHOTOS", "bucket_name": "letsgoja-review-photos" }],
       // Preserve the existing domain; no DNS/route or other resource is created here.
       "vars": {
         "APP_ENV": "production",

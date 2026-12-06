@@ -277,3 +277,22 @@ form.split-grid > aside .notice + button {
     overflow-wrap: anywhere;
   }
 }
+.review-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin: 16px 0; }
+.review-photo-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; }
+.review-photo-grid button { margin-top: 8px; }
+
+.seller-list-table { display: none; }
+.seller-list-cards { display: grid; }
+.seller-hotel { display: flex; align-items: center; gap: .75rem; }
+.seller-hotel img { width: 3.5rem; height: 3.5rem; object-fit: cover; border-radius: .5rem; }
+.seller-steps { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .5rem; padding: 0; list-style: none; }
+.seller-steps li { padding: .6rem; border: 1px solid currentColor; border-radius: .5rem; }
+.seller-steps [aria-current="step"] { font-weight: 700; color: #112c84; background: #edf2ff; }
+@media (min-width: 62rem) {
+  .seller-list-table { display: block; overflow-x: auto; }
+  .seller-list-table table { width: 100%; border-collapse: collapse; text-align: left; }
+  .seller-list-table :is(th, td) { padding: .75rem; border-bottom: 1px solid #d9e0eb; vertical-align: top; }
+  .seller-list-cards { display: none; }
+  .seller-steps { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+.bank-account{display:flex;align-items:center;gap:1rem;padding:1rem;border:1px solid #b9e2c9;border-radius:16px;background:#f2fff6;flex-wrap:wrap}.bank-account .button{margin-left:auto}.bank-logo{width:56px;height:56px;object-fit:contain;border-radius:10px;background:white;padding:4px}.bank-account p{margin:.2rem 0 0}.bank-choice{padding:1rem 0}

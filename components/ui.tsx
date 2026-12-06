@@ -21,6 +21,7 @@ export type Hotel = {
     official: string;
     img: string;
     feature: string;
+    rooms?: string[];
 };
 export type Offer = VoucherDetails & {
     id: string;
@@ -40,6 +41,32 @@ export type Offer = VoucherDetails & {
     expires: string;
     terms: string;
     review: string;
+    reviewPhotos?: string[];
+    voucherFileCount?: number;
+    managedDocumentCount?: number;
+    createdAt?: string;
+    reservedCount?: number;
+    soldCount?: number;
+    verificationCount?: number;
+    draftData?: Record<string, unknown>;
+    cost?: number | null;
+    rooms?: number;
+    childCount?: number;
+    inclusions?: string;
+    bookBy?: string;
+    cancellationTerms?: string;
+    weekendSurcharge?: number;
+    extraBedCharge?: number;
+    childSurcharge?: number;
+    deliveryMode?: string;
+    shippingFeeType?: string;
+    dispatchDays?: number;
+    resaleConfirmed?: boolean;
+    publishOnApproval?: boolean;
+    hasAllocatedDocuments?: boolean;
+    requiresRealPayment?: boolean;
+    isRealVoucher?: boolean;
+    itemReviews?: {id:string;slot:number;verified:boolean}[];
     reviewOwner: string;
     source: string;
     blackouts: string[];
@@ -70,6 +97,8 @@ export type Order = {
     buyerId: string;
     storeId: string;
     status: string;
+    paymentMethod?: 'simulated' | 'opn_test' | 'bank_transfer';
+    transferSlip?: boolean;
     quantity: number;
     unitPrice: number;
     subtotal: number;
@@ -89,6 +118,12 @@ export type Order = {
         tracking?: string;
         carrier?: string;
         codes?: string[];
+        fileCount?: number;
+        hasSerials?: boolean;
+        sentAt?: string;
+        shippingStatus?: string;
+        shippingProof?: string;
+        proofImage?: boolean;
     };
     address?: string;
 };
@@ -120,6 +155,7 @@ export type AppState = {
     favorites: string[];
     settings: {
         feeBps: number;
+        allowSellerPriceUpdates?: boolean;
     };
     admin?: {
         users: User[];
@@ -128,6 +164,7 @@ export type AppState = {
     };
     config?: {
         appEnv?: 'local' | 'preview' | 'production';
+        paymentsMode?: 'simulated' | 'opn_test';
         lineMode: string;
         lineLiffId?: string;
         addFriendUrl?: string;
@@ -138,7 +175,8 @@ export type Mutate = (action: string, input?: Record<string, unknown>) => Promis
 export const money = (v: number) => '฿' + ((v || 0) / 100).toLocaleString('th-TH', { maximumFractionDigits: 2 });
 export const date = (v?: string) => v ? new Date(v).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' }) : '—';
 export const typeText = (o: Pick<Offer, 'type'>) => o.type === 'paper' ? 'ฉบับกระดาษ' : 'E-Voucher';
-export const statusText: Record<string, string> = { reserved: 'รอชำระเงิน', paid: 'ชำระแล้ว · รอร้านส่งมอบ', sent: 'ส่งแล้ว · รอยืนยันรับ', received: 'ได้รับวอยเชอร์แล้ว', cancelled: 'ยกเลิกแล้ว', expired: 'หมดเวลาชำระ', disputed: 'กำลังตรวจสอบปัญหา', refunded: 'คืนเงินจำลองแล้ว', approved: 'อนุมัติแล้ว', pending: 'รอตรวจสอบ', changes: 'กรุณาแก้ไข', paused: 'พักประกาศ', open: 'รอแอดมินตรวจสอบ', resolved: 'ปิดเคสแล้ว' };
+export const storeTypeText = (type:string) => ({agency:'เอเจนซี่', hotel:'โรงแรม', blogger:'บล็อกเกอร์ / ครีเอเตอร์'}[type] ?? type);
+export const statusText: Record<string, string> = { reserved: 'รอชำระเงิน', payment_review: 'แนบสลิปแล้ว · รอตรวจยอด', paid: 'ชำระแล้ว · รอร้านส่งมอบ', sent: 'ส่งแล้ว · รอยืนยันรับ', received: 'ได้รับวอยเชอร์แล้ว', cancelled: 'ยกเลิกแล้ว', expired: 'หมดเวลาชำระ', disputed: 'กำลังตรวจสอบปัญหา', refunded: 'คืนเงินจำลองแล้ว', approved: 'อนุมัติแล้ว', pending: 'รอตรวจสอบ', changes: 'กรุณาแก้ไข', paused: 'พักประกาศ', open: 'รอแอดมินตรวจสอบ', resolved: 'ปิดเคสแล้ว', draft: 'ฉบับร่าง', ready: 'อนุมัติ รอเปิดขาย', active: 'เปิดขาย', archived: 'เข้าคลัง', rejected: 'ไม่อนุมัติ', suspended: 'แอดมินระงับ', 'sold-out': 'ขายหมด', 'listing-expired': 'วอยเชอร์หมดอายุ' };
 const paths: Record<string, string> = { chevron:'m6 9 6 6 6-6', sort:'M4 6h15M4 12h10M4 18h5m10-6v8m-3-3 3 3 3-3', search: 'M21 21l-5-5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0', pin: 'M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0', ticket: 'M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4V6ZM15 7v2m0 2v2m0 2v2', heart: 'M20.5 4.9a5.7 5.7 0 0 0-8.5 1.5 5.7 5.7 0 0 0-8.5-1.5c-3.2 3.1-2.5 7 .7 10.1l7.8 6 7.8-6c3.2-3.1 3.9-7 .7-10.1Z', bag: 'M4 7h16v14H4V7ZM8 9V6a4 4 0 0 1 8 0v3', shop: 'M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-4.5 2 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 3 10ZM10 20v-5h4v5', wallet: 'M20 8V4H6a3 3 0 0 0 0 6h15v10H5a2 2 0 0 1-2-2V7M21 13h-5v4h5', right: 'm9 5 7 7-7 7', users: 'M12 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM2 21v-2a7 7 0 0 1 14 0v2m2-16a3.5 3.5 0 0 1 0 6m1 3a5 5 0 0 1 3 5', user: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2', shield: 'm12 2 8 3v6c0 5-4 8.5-8 11-4-2.5-8-6-8-11V5Zm-3.5 9.5 2.5 2.5 5-5', check: 'm4 12 5 5L20 6', calendar: 'M3 5h18v16H3V5ZM7 3v4m10-4v4M3 11h18', bed: 'M3 18V7m0 8h18v5M3 18h18M7 15v-4h11a3 3 0 0 1 3 3v1', plus: 'M12 4v16M4 12h16', bell: 'M4 17h16c-2-3-2-4-2-8a6 6 0 0 0-12 0c0 4 0 5-2 8Zm6 3h4', close: 'm6 6 12 12M18 6 6 18', book: 'M3 4.5c4-1 6-.5 9 1.5 3-2 5-2.5 9-1.5V19c-4-1-7 0-9 1.5-2-1.5-5-2.5-9-1.5ZM12 6v14', grid: 'M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 0h7v7h-7v-7' };
 export function Icon({ name, size = 20 }: {
     name: string;

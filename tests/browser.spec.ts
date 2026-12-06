@@ -46,6 +46,15 @@ test('buyer and seller complete digital and paper delivery in separate sessions;
         }
         await seller.getByRole('button', { name: offer.type === 'digital' ? 'ยืนยันจัดส่ง E-Voucher' : 'ยืนยันจัดส่งพัสดุ', exact: true }).click();
         await expect(seller.getByRole('heading', { name: 'ร้านจัดส่งแล้ว · โปรดตรวจสอบวอยเชอร์', exact: true })).toBeVisible();
+        if(offer.type==='paper'&&process.env.LETSGOJA_TEST_PRIVATE_STORAGE==='1'){
+            const proof=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aDioAAAAASUVORK5CYII=','base64');
+            await seller.getByLabel('รูปหลักฐานจัดส่ง (สูงสุด 20 MB)').setInputFiles({name:'delivery-proof.png',mimeType:'image/png',buffer:proof});
+            await seller.getByRole('button',{name:'บันทึกรูปหลักฐาน'}).click();
+            await expect(seller.getByRole('link',{name:'ดาวน์โหลดรูปหลักฐานจัดส่ง'})).toBeVisible();
+            const response=await buyer.request.get('/api/orders/'+orderId+'/shipment-proof');
+            expect(response.status()).toBe(200);
+            expect((await response.body()).equals(proof)).toBe(true);
+        }
         await buyer.reload();
         await expect(buyer.getByRole('heading', { name: 'ร้านจัดส่งแล้ว · โปรดตรวจสอบวอยเชอร์', exact: true })).toBeVisible();
         if (offer.type === 'digital')
@@ -103,7 +112,28 @@ test('buyer and seller complete digital and paper delivery in separate sessions;
 });
 test('Thai search, empty state, browser back and mobile layout', async ({ page }) => { const appErrors: string[] = []; page.on('pageerror', error => appErrors.push(error.message)); await page.goto('/hotels'); await expect(page).toHaveTitle(/Let's Go Ja/); await expect(page.getByRole('heading', { name: 'โรงแรมแนะนำ', exact: true })).toBeVisible(); await expect(page.locator('.hotel-card')).toHaveCount(10); await expect.poll(() => page.locator('.card-photo img').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0); await page.screenshot({ path: '/tmp/letsgoja-desktop.png', fullPage: false }); await page.getByLabel('โรงแรมหรือจุดหมายปลายทาง', { exact: true }).fill('เมอเว่นพิค พัทยา'); await page.getByRole('button', { name: 'ค้นหา', exact: true }).click(); await expect(page.locator('.hotel-card')).toHaveCount(1); await page.locator('.card-link').click(); await expect(page).toHaveURL(/\/hotels\/movenpick$/); await expect(page.getByRole('heading', { name: 'ข้อเสนอจากแต่ละร้าน', exact: true })).toBeVisible(); await page.goBack(); await expect(page).toHaveURL(/\/hotels$/); await page.setViewportSize({ width: 390, height: 844 }); await page.getByLabel('โรงแรมหรือจุดหมายปลายทาง', { exact: true }).fill('ไม่มีโรงแรมชื่อนี้123456'); await page.getByRole('button', { name: 'ค้นหา', exact: true }).click(); await expect(page.getByRole('heading', { name: 'ยังไม่พบโรงแรมที่ตรงกับตัวเลือก', exact: true })).toBeVisible(); await page.getByLabel('โรงแรมหรือจุดหมายปลายทาง', { exact: true }).fill(''); await expect(page.locator('.hotel-card')).toHaveCount(10); expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true); await page.screenshot({ path: '/tmp/letsgoja-mobile.png', fullPage: false }); await page.goto('/line?returnTo=%2Fcheckout%2Fmovenpick-1');await page.getByLabel('ตัวตน LINE จำลอง').selectOption('line-demo-b');await page.getByRole('button',{name:'ยืนยันตัวตน LINE จำลอง',exact:true}).click();await page.getByRole('link',{name:'เชื่อมบัญชีเดิม · เข้าสู่ระบบ',exact:true}).click();await expect(page).toHaveURL(/\/login\?returnTo=/);expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/line?returnTo=%2Fcheckout%2Fmovenpick-1');expect(appErrors).toEqual([]); });
 
+test('seller manages and resumes a private draft on mobile', async ({page}) => {
+ await page.setViewportSize({width:390,height:844});
+ await login(page,'seller@letsgoja.test');
+ await page.goto('/merchant');
+ await page.getByRole('button',{name:'ตั้งราคาและลงขาย',exact:true}).click();
+ await page.getByLabel('ค้นหาโรงแรม',{exact:true}).fill('Mövenpick');
+ await page.getByLabel('โรงแรม',{exact:true}).selectOption('movenpick');
+ const room='ห้องทดสอบ '+Date.now();
+ await page.getByLabel('รูมไทป์',{exact:true}).fill(room);
+ await page.getByRole('button',{name:'ถัดไป',exact:true}).click();
+ await expect(page.locator('[aria-current=step]')).toContainText('รายละเอียดวอยเชอร์');
+ await page.getByRole('button',{name:'บันทึกฉบับร่าง',exact:true}).click();
+ const draft=page.locator('.seller-list-cards article').filter({hasText:room});
+ await expect(draft).toBeVisible();
+ await expect(draft.getByText('ฉบับร่าง',{exact:true})).toBeVisible();
+ await draft.getByRole('button',{name:'แก้ไขและส่งตรวจ',exact:true}).click();
+ await expect(page.getByLabel('รูมไทป์',{exact:true})).toHaveValue(room);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+});
+
 test('agency opens a shop and previews an offer before admin approval', async ({browser,baseURL}) => {
+ test.skip(process.env.LETSGOJA_TEST_PRIVATE_STORAGE!=='1','requires the configured local private voucher bucket');
  const ownerContext=await browser.newContext({baseURL}),adminContext=await browser.newContext({baseURL});
  const owner=await ownerContext.newPage(),admin=await adminContext.newPage();
  const suffix=Date.now(),storeName=`ร้านเอเจนซี่ทดสอบ ${suffix}`,terms=`เงื่อนไขทดสอบ UI-${suffix} โทรจองล่วงหน้า 7 วัน ขึ้นอยู่กับห้องว่าง`;
@@ -112,15 +142,70 @@ test('agency opens a shop and previews an offer before admin approval', async ({
  await login(admin,'admin@letsgoja.test');await admin.goto('/admin');const storeCard=admin.locator('article').filter({has:admin.getByRole('heading',{name:storeName,exact:true})});await storeCard.getByLabel('ผลการตรวจ',{exact:true}).selectOption('approved');await storeCard.getByLabel('เหตุผล / บันทึกการตรวจ',{exact:true}).fill('ตรวจข้อมูลร้านทดสอบครบถ้วน');await storeCard.getByRole('button',{name:'บันทึกผลตรวจ',exact:true}).click();await expect(storeCard.getByText('อนุมัติแล้ว',{exact:true})).toBeVisible();
  await owner.reload();await owner.getByRole('button',{name:'ตั้งราคาและลงขาย',exact:true}).click();
  await owner.getByLabel('โรงแรม',{exact:true}).selectOption('movenpick');
+ await owner.getByLabel('รูมไทป์',{exact:true}).fill('Deluxe Sea View');
+ await owner.getByRole('button',{name:'ถัดไป',exact:true}).click();
  await owner.getByLabel('รวมอาหารเช้า',{exact:true}).selectOption('true');
  await owner.getByLabel('ใช้คืนเสาร์ได้',{exact:true}).selectOption('false');
  const validity = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
  for (const [label, value] of [
-   ['รูมไทป์','Deluxe Sea View'], ['จำนวนคืนต่อใบ','1'], ['จำนวนผู้ใหญ่','2'],
-   ['วันหมดอายุ',validity], ['ราคาขายต่อใบ (บาท)','2990'], ['สิทธิ์เด็ก','สอบถามโรงแรม'],
+   ['จำนวนคืนต่อใบ','1'], ['จำนวนผู้ใหญ่','2'],
+   ['วันหมดอายุ',validity], ['สิทธิ์เด็ก','สอบถามโรงแรม'],
    ['เงื่อนไขจองล่วงหน้า','อย่างน้อย 7 วัน'], ['เงื่อนไขการโอนสิทธิ์','สอบถามโรงแรมก่อนโอน'],
  ]) await owner.getByLabel(label,{exact:true}).fill(value);
- await owner.getByLabel('จำนวนใบทั้งหมด',{exact:true}).fill('2');await owner.getByLabel('ค่าบังคับเพิ่มเติมต่อใบ (บาท) เว้นว่างหากยังไม่ทราบ',{exact:true}).fill('');await expect(owner.getByLabel('ค่าบังคับเพิ่มเติมต่อใบ (บาท) เว้นว่างหากยังไม่ทราบ',{exact:true})).toHaveValue('');await owner.getByLabel('เงื่อนไขประกาศ',{exact:true}).fill(terms);await owner.getByLabel('รีวิวหรือคำแนะนำ',{exact:true}).fill('รีวิวตัวอย่างพร้อมเครดิต แนะนำให้สอบถามวันว่างกับโรงแรมก่อนซื้อ');await owner.getByRole('button',{name:'ตรวจตัวอย่างประกาศ',exact:true}).click();await expect(owner.getByRole('dialog')).toBeVisible();await expect(owner.getByRole('dialog').getByText(terms,{exact:true})).toBeVisible();await owner.getByRole('button',{name:'ส่งประกาศให้แอดมินตรวจสอบ',exact:true}).click();await expect(owner.getByRole('dialog')).toHaveCount(0);await expect(owner.getByText('รอตรวจสอบ',{exact:true})).toBeVisible();const savedState=await(await owner.request.get('/api/state')).json();expect(savedState.offers.find((o:any)=>o.terms===terms)?.mandatoryFees).toBeNull();
- await admin.reload();const offerCard=admin.locator('article').filter({hasText:terms});await offerCard.getByLabel('ผลการตรวจ',{exact:true}).selectOption('approved');await offerCard.getByLabel('เหตุผล / บันทึกการตรวจ',{exact:true}).fill('ตรวจเงื่อนไข เครดิต และราคาแล้ว');await offerCard.getByRole('button',{name:'บันทึกผลตรวจ',exact:true}).click();await expect(offerCard.getByText('อนุมัติแล้ว',{exact:true})).toBeVisible();
- await owner.reload();await owner.getByRole('button',{name:/ประกาศ \(/}).click();await expect(owner.getByText('อนุมัติแล้ว',{exact:true})).toBeVisible();await ownerContext.close();await adminContext.close();
+ await owner.getByLabel('เงื่อนไขประกาศ',{exact:true}).fill(terms);
+ await owner.getByLabel('รีวิวหรือคำแนะนำ',{exact:true}).fill('รีวิวตัวอย่างพร้อมเครดิต แนะนำให้สอบถามวันว่างกับโรงแรมก่อนซื้อ');
+ await owner.getByRole('button',{name:'ถัดไป',exact:true}).click();
+ await owner.getByLabel('ราคาขายต่อใบ (บาท)',{exact:true}).fill('2990');
+ await owner.getByLabel('จำนวนใบทั้งหมด',{exact:true}).fill('2');
+ await owner.getByRole('button',{name:'ถัดไป',exact:true}).click();
+ await owner.locator('#voucher-file-input').setInputFiles([1,2].map(n=>({
+   name:`fixture-${n}.pdf`, mimeType:'application/pdf', buffer:Buffer.from(`%PDF-1.4\nDEMO-${suffix}-${n}\n%%EOF`),
+ })));
+ await owner.getByLabel('รหัสหรือ Serial ของใบที่ 1 (ถ้ามี)').fill(`SERIAL-${suffix}-1`);
+ await owner.getByLabel('รหัสหรือ Serial ของใบที่ 2 (ถ้ามี)').fill(`SERIAL-${suffix}-2`);
+ await owner.getByLabel('ฉันยืนยันว่ามีสิทธิ์นำวอยเชอร์นี้มาขายต่อ').check();
+ await owner.getByRole('button',{name:'ตรวจตัวอย่างประกาศ',exact:true}).click();await expect(owner.getByRole('dialog')).toBeVisible();await expect(owner.getByRole('dialog').getByText(terms,{exact:true})).toBeVisible();await owner.getByRole('button',{name:'ส่งประกาศให้แอดมินตรวจสอบ',exact:true}).click();await expect(owner.getByRole('dialog')).toHaveCount(0);await expect(owner.getByRole('table').getByText('รอตรวจสอบ',{exact:true})).toBeVisible();const savedState=await(await owner.request.get('/api/state')).json();expect(savedState.offers.find((o:any)=>o.terms===terms)?.mandatoryFees).toBeNull();
+ await admin.reload();const offerCard=admin.locator('article').filter({hasText:terms});await offerCard.getByText('ตรวจหลักฐานรายใบ',{exact:true}).click();for(let i=0;i<2;i++)await offerCard.getByRole('button',{name:'ยืนยันใบนี้'}).first().click();await offerCard.getByLabel('ผลการตรวจ',{exact:true}).selectOption('approved');await offerCard.getByLabel('เหตุผล / บันทึกการตรวจ',{exact:true}).fill('ตรวจเงื่อนไข เครดิต และราคาแล้ว');await offerCard.getByRole('button',{name:'บันทึกผลตรวจ',exact:true}).click();await expect(offerCard.getByText('อนุมัติแล้ว',{exact:true})).toBeVisible();
+ const offerId=savedState.offers.find((o:any)=>o.terms===terms).id;
+ const privateFile='/api/voucher-files/'+offerId+'/1';
+ expect((await owner.request.get(privateFile)).status()).toBe(200);
+ const buyerContext=await browser.newContext({baseURL});
+ const buyer=await buyerContext.newPage();
+ await login(buyer,'buyer@letsgoja.test');
+ expect((await buyer.request.get(privateFile)).status()).toBe(404);
+ async function action(actor: typeof owner, name:string, payload:Record<string,unknown>) {
+   const state=await (await actor.request.get('/api/state')).json();
+   const response=await actor.request.post('/api/actions',{
+     headers:{origin:new URL(baseURL!).origin,'x-csrf-token':state.csrf},
+     data:{action:name,...payload},
+   });
+   expect(response.ok(),await response.text()).toBe(true);
+   return (await response.json()).result;
+ }
+ const {orderId}=await action(buyer,'checkout',{offerId,quantity:1});
+ const purchaseFile='/api/orders/'+orderId+'/voucher-file/1';
+ const privateSerials='/api/orders/'+orderId+'/voucher-serials';
+ expect((await buyer.request.get(purchaseFile)).status()).toBe(404);
+ expect((await buyer.request.get(privateSerials)).status()).toBe(404);
+ await action(buyer,'order.pay',{orderId});
+ expect((await buyer.request.get(purchaseFile)).status()).toBe(404);
+ await action(owner,'order.send',{orderId});
+ const received=await buyer.request.get(purchaseFile);
+ expect(received.status()).toBe(200);
+ const receivedText=(await received.body()).toString();
+ expect(receivedText).toContain('DEMO-'+suffix);
+ const issuedSlot=receivedText.match(new RegExp(`DEMO-${suffix}-([12])`))?.[1];
+ expect(issuedSlot).toBeTruthy();
+ const serialResponse=await buyer.request.get(privateSerials);
+ expect(serialResponse.status()).toBe(200);
+ expect((await serialResponse.json()).serials).toEqual([{slot:1,serial:`SERIAL-${suffix}-${issuedSlot}`}]);
+ await buyer.goto('/orders/'+orderId);
+ await buyer.getByRole('button',{name:'แสดงรหัสของใบที่ได้รับ'}).click();
+ await expect(buyer.getByText(`SERIAL-${suffix}-${issuedSlot}`,{exact:true})).toBeVisible();
+ expect((await owner.request.get(purchaseFile)).status()).toBe(404);
+ expect((await owner.request.get(privateSerials)).status()).toBe(404);
+ await owner.reload();
+ await owner.getByRole('button',{name:/ประกาศ \(/}).click();
+ await expect(owner.getByRole('table').getByText('เปิดขาย',{exact:true})).toBeVisible();
+ await buyerContext.close();await ownerContext.close();await adminContext.close();
 });

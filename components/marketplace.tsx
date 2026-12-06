@@ -101,9 +101,9 @@ export default function Marketplace() {
             content = <Hotels {...common!} saved/>;
         else if (parts[0] === 'hotels' && hotel)
             content = <HotelDetail {...common!} hotel={hotel}/>;
-        else if (parts[0] === 'offers' && offer)
+        else if (parts[0] === 'offers' && offer && state.hotels.some(h=>h.id===offer.hotelId))
             content = <OfferDetail state={state} offer={offer}/>;
-        else if (parts[0] === 'checkout' && offer)
+        else if (parts[0] === 'checkout' && offer && offer.status==='approved' && !offer.requiresRealPayment)
             content = <Checkout {...common!} offer={offer}/>;
         else if (pathname === '/me/vouchers')
             content = <VoucherList state={state}/>;
