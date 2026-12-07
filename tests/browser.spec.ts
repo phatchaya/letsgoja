@@ -129,8 +129,8 @@ test('seller manages and resumes a private draft on mobile', async ({page}) => {
  await expect(page.getByLabel('โรงแรม',{exact:true})).toHaveValue(/Mövenpick/);
  const room='ห้องทดสอบ '+Date.now();
  await page.getByLabel('รูมไทป์',{exact:true}).fill(room);
- await page.getByRole('button',{name:'ถัดไป',exact:true}).click();
- await expect(page.locator('[aria-current=step]')).toContainText('รายละเอียดวอยเชอร์');
+ await expect(page.getByRole('heading',{name:'เงื่อนไขการใช้วอยเชอร์'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'ตั้งราคาของคุณ'})).toBeVisible();
  await page.getByRole('button',{name:'บันทึกฉบับร่าง',exact:true}).click();
  const draft=page.locator('.seller-list-cards article').filter({hasText:room});
  await expect(draft).toBeVisible();
