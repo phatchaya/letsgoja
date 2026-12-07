@@ -62,6 +62,10 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
     });
     await t.test('payment, digital delivery and receipt are durable and financially idempotent',async()=>{
       const {orderId}=await buy();
+      const beforeRefresh=(await query("select status,(select count(*)::int from payments where order_id=$1) payments,(select count(*)::int from voucher_units where order_id=$1 and status='reserved') reserved from orders where id=$1",[orderId])).rows[0];
+      await snapshot(users.buyer);await snapshot(users.buyer);
+      const afterRefresh=(await query("select status,(select count(*)::int from payments where order_id=$1) payments,(select count(*)::int from voucher_units where order_id=$1 and status='reserved') reserved from orders where id=$1",[orderId])).rows[0];
+      assert.deepEqual(afterRefresh,beforeRefresh);
       await assert.rejects(perform('order.pay',{orderId},'buyer2'),/ไม่มีสิทธิ์/);
       await perform('order.pay',{orderId});await perform('order.pay',{orderId});
       assert.equal((await query("select count(*)::int n from ledger where order_id=$1 and kind='hold'",[orderId])).rows[0].n,1);

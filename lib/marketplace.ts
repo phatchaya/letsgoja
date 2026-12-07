@@ -196,11 +196,19 @@ async function readSnapshot(client: PoolClient, user?: User | null): Promise<any
   const notices = user ? await client.query('select * from notifications where user_id=$1 order by created_at desc limit 100',[user.id]) : {rows: []};
   const favorites = user ? await client.query('select hotel_id from favorites where user_id=$1',[user.id]) : {rows: []};
   const mappedRates=rates.rows.map(rateMap);
+  const ratesByHotel=new Map<string,Map<string,typeof mappedRates>>();
+  for(const rate of mappedRates){
+    let rooms=ratesByHotel.get(rate.hotelId);
+    if(!rooms){rooms=new Map();ratesByHotel.set(rate.hotelId,rooms);}
+    const matches=rooms.get(rate.room);
+    if(matches)matches.push(rate);else rooms.set(rate.room,[rate]);
+  }
   const mappedOffers=offers.rows.map(row=>{
     const o = offerMap(row);
-    const candidates=mappedRates.filter(r=>r.hotelId===o.hotelId&&r.room===o.room);
-    const checked=candidates.map(r=>directComparison(o,r));
-    const comp=checked.find(c=>c.eligible)??checked[0]??directComparison(o,null);
+    const candidates=ratesByHotel.get(o.hotelId)?.get(o.room)??[];
+    let comp:ReturnType<typeof directComparison>|undefined;
+    for(const rate of candidates){const comparison=directComparison(o,rate);if(!comp||comparison.eligible)comp=comparison;if(comparison.eligible)break;}
+    comp??=directComparison(o,null);
     const ownStore=stores.rows.find(s=>s.id===o.storeId&&s.owner_id===user?.id);
     const voucherFileCount = isAdmin || ownStore ? (row.document_count || row.data.voucherBatch?.quantity || 0) : undefined;
     const management = isAdmin || ownStore ? {

@@ -46,7 +46,7 @@ export default function Marketplace() {
             activeLoad.current = null;
         };
     }, [refresh]);
-    const pollDelay = state && !state.me ? 30000 : 3000;
+    const pollDelay = 30000;
     useEffect(() => {
         const poll = () => {
             if (document.visibilityState === 'visible') void refresh(true);

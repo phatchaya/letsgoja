@@ -17,6 +17,6 @@ export function failure(error:unknown){
  if(e.status && e.status>=400 && e.status<500)return json({error:e.message},e.status);
  if(e.code==='23505')return json({error:'รายการซ้ำกับข้อมูลที่บันทึกแล้ว'},409);
  if(e.code==='23514'||e.code==='22P02')return json({error:'ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบแล้วลองใหม่'},400);
- console.error('LetsGoJa request failed:',e.code||e.message?.replace(/postgres(?:ql)?:\/\/[^\s]+/g,'[database]'));
+ console.error('LetsGoJa request failed:',typeof e.code==='string'&&/^[A-Z0-9_]{1,40}$/.test(e.code)?e.code:'INTERNAL_ERROR');
  return json({error:'ระบบยังไม่พร้อม กรุณาตรวจว่ารัน Supabase และ migration ในเครื่องแล้ว'},503);
 }
