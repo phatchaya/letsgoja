@@ -304,7 +304,7 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       const units=await c.query("select id,document_key from voucher_units where offer_id=$1 and status='available' order by id limit $2 for update",[offerId,quantity]);
       const committed=manual?(await c.query("select coalesce(sum(quantity),0)::int n from orders where offer_id=$1 and allocation_mode='manual' and status in ('reserved','payment_review','paid')",[offerId])).rows[0].n:0;
       if(units.rows.length!==quantity||manual&&(await c.query("select count(*)::int n from voucher_units where offer_id=$1 and status='available'",[offerId])).rows[0].n-committed<quantity)fail('จำนวนวอยเชอร์คงเหลือไม่เพียงพอ',409);
-      const paymentMethod=getEnv().appEnv==='production'&&(manual||units.rows.some(u=>u.document_key))?'bank_transfer':getEnv().paymentsMode;
+      const paymentMethod=getEnv().appEnv==='production'?'bank_transfer':getEnv().paymentsMode;
       const address=offer.type==='paper'?str(input.address,'ที่อยู่จัดส่ง',2000):'';
       const feeBps=(await c.query('select fee_bps from settings where id=1')).rows[0].fee_bps;
       const sums=amounts(offer.price,quantity,offer.type==='paper'?(offer.data.shippingFee??0)*(offer.data.shippingFeeType==='per-item'?quantity:1):0,feeBps),orderId=id('LGJ');
