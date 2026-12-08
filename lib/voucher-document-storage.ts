@@ -70,7 +70,7 @@ export async function listVoucherDocuments(driver: VoucherStorageDriver, prefix:
   return entries.map(file=>({key:prefix+file.name,etag:etag(file.metadata?.eTag??null)}));
 }
 
-export async function downloadVoucherDocument(driver: VoucherStorageDriver, key: string, index: number) {
+export async function downloadVoucherDocument(driver: VoucherStorageDriver, key: string, index: number, inline = false) {
   let file: {body:ReadableStream<Uint8Array>;contentType?:string} | null;
   if (driver === 'r2') {
     const object = await photoBucket().get(key);
@@ -82,10 +82,13 @@ export async function downloadVoucherDocument(driver: VoucherStorageDriver, key:
   }
   if (!file) return new Response(null,{status:404});
   const extensions:Record<string,string> = {'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+  const safeInlineType = inline && file.contentType && extensions[file.contentType] ? file.contentType : null;
+  const ext = extensions[file.contentType??''] ?? 'bin';
   return new Response(file.body,{headers:{
-    'Content-Type':'application/octet-stream',
-    'Content-Disposition':`attachment; filename="voucher-${index}.${extensions[file.contentType??'']??'bin'}"`,
+    'Content-Type': safeInlineType ?? 'application/octet-stream',
+    'Content-Disposition': `${safeInlineType ? 'inline' : 'attachment'}; filename="voucher-${index}.${ext}"`,
     'Cache-Control':'private, no-store',
     'X-Content-Type-Options':'nosniff',
+    ...(safeInlineType ? { 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'" } : {}),
   }});
 }

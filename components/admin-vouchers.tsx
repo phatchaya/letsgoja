@@ -23,6 +23,46 @@ export function AdminVouchers({
     const [selectedId, setSelectedId] = useState(initialTargetId);
     const [reason, setReason] = useState('');
     const [busy, setBusy] = useState(false);
+    const [preview, setPreview] = useState<{
+        unitId: string;
+        slot: number;
+        offerId: string;
+        verified: boolean;
+        url: string;
+        contentType: string;
+        loading: boolean;
+        error: string;
+    } | null>(null);
+
+    function closePreview() {
+        setPreview(prev => {
+            if (prev?.url) URL.revokeObjectURL(prev.url);
+            return null;
+        });
+    }
+
+    useEffect(() => {
+        return () => {
+            if (preview?.url) URL.revokeObjectURL(preview.url);
+        };
+    }, [preview?.url]);
+
+    async function openPreview(offerId: string, item: { id: string; slot: number; verified: boolean }) {
+        setPreview(prev => {
+            if (prev?.url) URL.revokeObjectURL(prev.url);
+            return { unitId: item.id, slot: item.slot, offerId, verified: item.verified, url: '', contentType: '', loading: true, error: '' };
+        });
+        try {
+            const response = await fetch(`/api/voucher-files/${encodeURIComponent(offerId)}/${encodeURIComponent(item.id)}?inline=1`, { cache: 'no-store' });
+            if (!response.ok) throw new Error('ไม่สามารถโหลดไฟล์วอยเชอร์ได้');
+            const contentType = response.headers.get('content-type') || '';
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            setPreview(prev => prev && prev.unitId === item.id ? { ...prev, url, contentType: contentType || blob.type, loading: false } : prev);
+        } catch (err) {
+            setPreview(prev => prev && prev.unitId === item.id ? { ...prev, loading: false, error: err instanceof Error ? err.message : 'โหลดไฟล์ไม่สำเร็จ' } : prev);
+        }
+    }
 
     useEffect(() => {
         if (['pending', 'approved', 'changes', 'rejected'].includes(initialStatus)) {
@@ -282,9 +322,13 @@ export function AdminVouchers({
                                         <div className="admin-doc-list">
                                             {selectedOffer.itemReviews.map(item => (
                                                 <div key={item.id} className="admin-doc-row">
-                                                    <a href={`/api/voucher-files/${encodeURIComponent(selectedOffer.id)}/${encodeURIComponent(item.id)}`} target="_blank" rel="noreferrer">
-                                                        ไฟล์วอยเชอร์ใบที่ {item.slot}
-                                                    </a>
+                                                    <button
+                                                        type="button"
+                                                        className="admin-link-btn"
+                                                        onClick={() => void openPreview(selectedOffer.id, item)}
+                                                    >
+                                                        <Icon name="eye" size={14} /> ไฟล์วอยเชอร์ใบที่ {item.slot}
+                                                    </button>
                                                     {item.verified ? (
                                                         <span className="admin-ok-text">ตรวจแล้ว</span>
                                                     ) : (
@@ -371,6 +415,64 @@ export function AdminVouchers({
                     )}
                 </section>
             </div>
+            {preview && (
+                <div className="admin-drawer-backdrop" onClick={closePreview}>
+                    <div className="admin-preview-modal" onClick={e => e.stopPropagation()} role="dialog" aria-label={`พรีวิวไฟล์วอยเชอร์ใบที่ ${preview.slot}`}>
+                        <div className="admin-drawer-head">
+                            <div>
+                                <h3>พรีวิวไฟล์วอยเชอร์ใบที่ {preview.slot}</h3>
+                                <small className="admin-muted">{shortVoucherRef(preview.offerId)}</small>
+                            </div>
+                            <div className="admin-row-between">
+                                <a
+                                    className="admin-btn-secondary"
+                                    href={`/api/voucher-files/${encodeURIComponent(preview.offerId)}/${encodeURIComponent(preview.unitId)}`}
+                                    download
+                                >
+                                    <Icon name="download" size={14} /> ดาวน์โหลด
+                                </a>
+                                <button type="button" className="admin-icon-btn" onClick={closePreview} aria-label="ปิดพรีวิว">
+                                    <Icon name="close" size={18} />
+                                </button>
+                            </div>
+                        </div>
+                        <div className="admin-preview-body">
+                            {preview.loading ? (
+                                <div className="admin-empty">กำลังโหลดตัวอย่างไฟล์…</div>
+                            ) : preview.error ? (
+                                <div className="admin-empty error">{preview.error}</div>
+                            ) : preview.contentType.includes('pdf') ? (
+                                <iframe src={preview.url} title={`ไฟล์วอยเชอร์ใบที่ ${preview.slot}`} className="admin-preview-pdf" />
+                            ) : preview.contentType.startsWith('image/') ? (
+                                <img src={preview.url} alt={`ไฟล์วอยเชอร์ใบที่ ${preview.slot}`} className="admin-preview-img" />
+                            ) : (
+                                <div className="admin-empty">ไม่สามารถแสดงพรีวิวไฟล์ประเภทนี้ในเบราว์เซอร์ กรุณากดดาวน์โหลด</div>
+                            )}
+                        </div>
+                        <div className="admin-preview-foot">
+                            {preview.verified ? (
+                                <span className="admin-ok-text">ตรวจใบนี้เรียบร้อยแล้ว</span>
+                            ) : selectedOffer?.status === 'pending' ? (
+                                <button
+                                    type="button"
+                                    className="admin-btn-primary"
+                                    disabled={busy}
+                                    onClick={async () => {
+                                        setBusy(true);
+                                        try {
+                                            await mutate('offer.verifyItem', { unitId: preview.unitId });
+                                            setPreview(p => p ? { ...p, verified: true } : null);
+                                        } finally { setBusy(false); }
+                                    }}
+                                >
+                                    <Icon name="check" size={15} /> ยืนยันใบนี้
+                                </button>
+                            ) : <span />}
+                            <button type="button" className="admin-btn-secondary" onClick={closePreview}>ปิด</button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
