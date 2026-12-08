@@ -35,17 +35,23 @@ export async function destroySession(){
 }
 function emailValue(value:unknown){if(typeof value!=='string'||value.length>254||!/^\S+@\S+\.\S+$/.test(value))throw new AppError('กรุณากรอกอีเมลให้ถูกต้อง');return value.trim().toLowerCase();}
 function passwordValue(value:unknown){if(typeof value!=='string'||value.length<10||value.length>128)throw new AppError('รหัสผ่านต้องมี 10–128 ตัวอักษร');return value;}
-export async function login(email:unknown,password:unknown){
+export async function login(email:unknown,password:unknown,loginMode:unknown){
+ if(loginMode!=='buyer'&&loginMode!=='partner')throw new AppError('กรุณาเลือกประเภทการเข้าสู่ระบบ');
  const normalized=emailValue(email);if(typeof password!=='string'||password.length>128)throw new AppError('อีเมลหรือรหัสผ่านไม่ถูกต้อง',401);
  const key=digest(`login:${normalized}`);
  const attempt=await query(`INSERT INTO auth_attempts(key,attempts,reset_at) VALUES($1,1,now()+interval '15 minutes') ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN auth_attempts.reset_at<now() THEN 1 ELSE auth_attempts.attempts+1 END,reset_at=CASE WHEN auth_attempts.reset_at<now() THEN now()+interval '15 minutes' ELSE auth_attempts.reset_at END RETURNING attempts`,[key]);
  if(attempt.rows[0].attempts>15)throw new AppError('ลองเข้าสู่ระบบหลายครั้ง กรุณารอ 15 นาที',429);
- const result=await query('SELECT id,password_hash FROM users WHERE email=$1',[normalized]);
+ const result=await query('SELECT id,password_hash,role FROM users WHERE email=$1',[normalized]);
  const row=result.rows[0];
  // Use the same password derivation on unknown email to avoid a fast identity probe.
  const encoded=row?.password_hash||'000000000000000000000000000000000000000000000000:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
  const valid=await verifyPassword(password,encoded);
  if(!row||!valid)throw new AppError('อีเมลหรือรหัสผ่านไม่ถูกต้อง',401);
+ if(row.role==='seller'){
+  if(loginMode!=='partner')throw new AppError('บัญชีนี้เป็นพาร์ตเนอร์ กรุณาเลือก “พาร์ตเนอร์” เพื่อเข้าสู่ระบบ',403);
+  const agency=await query("SELECT 1 FROM stores WHERE owner_id=$1 AND type='agency' AND status='approved' LIMIT 1",[row.id]);
+  if(!agency.rowCount)throw new AppError('บัญชีพาร์ตเนอร์นี้ยังไม่ได้รับอนุมัติ',403);
+ }else if(loginMode==='partner')throw new AppError('บัญชีนี้ไม่ใช่พาร์ตเนอร์ กรุณาเลือก “ผู้ซื้อ” เพื่อเข้าสู่ระบบ',403);
  await query('DELETE FROM auth_attempts WHERE key=$1',[key]);await createSession(row.id);return (await getSession())!;
 }
 export async function register(input:Record<string,unknown>){

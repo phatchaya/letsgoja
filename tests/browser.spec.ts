@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 const password = 'LetsGoJa!2026';
-async function login(page: Page, email: string) { await page.goto('/login'); await page.getByLabel('อีเมล', { exact: true }).fill(email); await page.getByLabel('รหัสผ่าน', { exact: true }).fill(password); await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click(); await expect(page).toHaveURL(/\/hotels$/); }
+async function login(page: Page, email: string) { await page.goto('/login'); if(email.startsWith('seller'))await page.getByRole('button',{name:'พาร์ตเนอร์'}).click(); await page.getByLabel('อีเมล', { exact: true }).fill(email); await page.getByLabel('รหัสผ่าน', { exact: true }).fill(password); await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click(); await expect(page).toHaveURL(email.startsWith('seller')?/\/merchant$/:/\/hotels$/); }
 test('buyer and seller complete digital and paper delivery in separate sessions; LINE opens the same private orders', async ({ browser, baseURL }) => {
     const buyerContext = await browser.newContext({ baseURL }), sellerContext = await browser.newContext({ baseURL }), foreignContext = await browser.newContext({ baseURL });
     const buyer = await buyerContext.newPage(), seller = await sellerContext.newPage(), foreign = await foreignContext.newPage();

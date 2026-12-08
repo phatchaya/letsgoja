@@ -604,9 +604,12 @@ export function OfferEditor({ initial, template, copyTerms = false, state, mutat
         </section>
     </>
     </div><aside className="stack pricing-sidebar">    <section className="panel stack"><h2>ตั้งราคาของคุณ</h2>
-        <Field label="จำนวนใบทั้งหมด">{input('quantity','number',{min:1,max:1000,required:true})}</Field>
-        <Field label="ต้นทุนต่อใบ (บาท) เฉพาะร้าน">{input('cost','number',{min:0,step:'0.01',required:true})}</Field>
-        <Field label="ราคาขายต่อใบ (บาท)">{input('price', 'number', { min: 1, max: 1000000, step: '0.01', required: true })}</Field><div className="actions"><button type="button" className="secondary button" disabled={!draft.price} onClick={() => set('price', Math.max(1, draft.price - 50))}>−50 บาท</button><button type="button" className="secondary button" onClick={() => set('price', draft.price + 50)}>+50 บาท</button></div><p className="muted">ค่าฝากขายคิด {state.settings.feeBps / 100}% จากกำไร (ราคาขายหักต้นทุนต่อใบ)</p><hr /><Amount label="ราคาขายต่อใบ" value={draft.price ? money(Math.round(draft.price * 100)) : '—'}/><Amount label={`ค่าฝากขาย ${state.settings.feeBps / 100}% ของกำไร`} value={fee === null ? 'ระบุต้นทุนก่อน' : money(fee)}/><Amount label="ยอดรับหลังหักค่าฝากขายต่อใบ" value={fee === null ? 'ระบุต้นทุนก่อน' : money(Math.round(draft.price * 100) - fee)} total/>
+        <div className="pricing-fields">
+            <Field label="จำนวนใบทั้งหมด">{input('quantity','number',{min:1,max:1000,required:true})}</Field>
+            <Field label="ต้นทุนต่อใบ (บาท) เฉพาะร้าน">{input('cost','number',{min:0,step:'0.01',required:true})}</Field>
+            <Field label="ราคาขายต่อใบ (บาท)">{input('price', 'number', { min: 1, max: 1000000, step: '0.01', required: true })}</Field>
+        </div>
+        <p className="muted pricing-note">ค่าฝากขายคิด {state.settings.feeBps / 100}% จากกำไร (ราคาขายหักต้นทุนต่อใบ)</p><hr /><div className="pricing-summary"><Amount label="ราคาขายต่อใบ" value={draft.price ? money(Math.round(draft.price * 100)) : '—'}/><Amount label={`ค่าฝากขาย ${state.settings.feeBps / 100}% ของกำไร`} value={fee === null ? 'ระบุต้นทุนก่อน' : money(fee)}/><Amount label="ยอดรับหลังหักค่าฝากขายต่อใบ" value={fee === null ? 'ระบุต้นทุนก่อน' : money(Math.round(draft.price * 100) - fee)} total/></div>
         {draft.type==='paper' ? <div className="form-grid">
             <Field label="ค่าจัดส่ง (บาท)">{input('shippingFee','number',{min:0,step:'0.01',required:true})}</Field>
             <Field label="คิดค่าจัดส่ง"><select value={draft.shippingFeeType} onChange={e=>set('shippingFeeType',e.target.value)}>
