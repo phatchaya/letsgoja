@@ -234,7 +234,7 @@ async function readSnapshot(client: PoolClient, user?: User | null): Promise<any
       managedDocumentCount:row.document_count, verificationCount: row.verification_count, reviewedAt:row.reviewed_at, reviewedBy:row.reviewed_by,
       ...(row.status==='draft' ? {draftData:row.draft_data??{},room:row.draft_data?.room??row.room,
         expires:row.draft_data?.expires??'',price:Math.round((row.draft_data?.price??0)*100),quantity:0} : {}),
-      ...(ownStore ? {cost:row.private_cost} : {}),
+      ...(isAdmin || ownStore ? {cost:row.private_cost} : {}),
       ...(isAdmin ? {itemReviews:row.item_reviews} : {}),
     } : {};
     return {...(isAdmin||ownStore?o:buyerOffer(o)),...management,voucherFileCount,isRealVoucher:Boolean(row.data.voucherBatch),
@@ -247,7 +247,7 @@ async function readSnapshot(client: PoolClient, user?: User | null): Promise<any
     result.balance={paid:Number(balance.rows[0].paid),pending:result.orders.filter((o:any)=>o.buyerId!==user.id&&['paid','sent','disputed'].includes(o.status)).reduce((sum:number,o:any)=>sum+o.net,0)};
   }
   if(isAdmin){
-    const users = await client.query('select id,email,name,role,phone,address,avatar from users order by created_at');
+    const users = await client.query('select id,email,name,role,phone,address,avatar,created_at from users order by created_at');
     const audits = await client.query('select * from audit_logs order by created_at desc limit 300');
     const entries = await client.query('select * from ledger order by created_at desc');
     result.admin={users:users.rows,rates:mappedRates,audit:audits.rows.map(r=>({id:r.id,actorId:r.actor_id,action:r.action,targetId:r.target_id,reason:r.reason,data:r.data,createdAt:r.created_at})),ledger:entries.rows};
@@ -343,8 +343,8 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       const o=row.rows[0];if(!o)fail('ไม่พบออเดอร์',404);
       const isShipment=action==='order.shipment';
       const seller=action==='order.send'||isShipment;
-      const adminDispatch=action==='order.send'&&o.allocation_mode==='manual'&&user.role==='admin';
-      if(seller?o.owner_id!==user.id&&!adminDispatch&&!(isShipment&&user.role==='admin'):o.buyer_id!==user.id)fail('ไม่มีสิทธิ์ในออเดอร์นี้',403);
+      const canOpenCase=action==='case.open'&&user.role==='admin';
+      if(seller?o.owner_id!==user.id:(!canOpenCase&&o.buyer_id!==user.id))fail('ไม่มีสิทธิ์ในออเดอร์นี้',403);
       if(action==='order.cancel'||action==='order.fail'){
         if(['cancelled','expired'].includes(o.status))return {orderId,status:o.status};
         if(o.status!=='reserved')fail('ยกเลิกได้เฉพาะก่อนชำระเงิน',409);
@@ -371,7 +371,7 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
         if(['sent','received'].includes(o.status))return {orderId,status:o.status};
         if(o.status!=='paid')fail('ต้องชำระแล้วและไม่มีเคสค้างก่อนส่งมอบ',409);
         if(o.allocation_mode==='manual'){
-          if((user.role!=='admin'&&o.owner_id!==user.id)||o.snapshot.type!=='digital'||!o.paid_at)fail('เฉพาะเอเจนซี่เจ้าของประกาศหรือแอดมินส่ง E-Voucher หลังยืนยันยอดได้',403);
+          if(o.owner_id!==user.id||o.snapshot.type!=='digital'||!o.paid_at)fail('เฉพาะเอเจนซี่เจ้าของรายการส่ง E-Voucher หลังยืนยันยอดได้',403);
           if(dateDay(o.snapshot.expires)<bangkokDay(new Date()))fail('วอยเชอร์หมดอายุแล้ว ห้ามส่งมอบ',409);
           // A resend after a case keeps the exact numbers already assigned to this order.
           const previous=await c.query("select id from voucher_units where order_id=$1 and status='delivered' order by id for update",[orderId]);
@@ -433,13 +433,13 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
           if(['delivery_failed','returned'].includes(newest?.shipping_status))fail('พัสดุยังจัดส่งไม่สำเร็จ กรุณาติดต่อผู้ขาย',409);
         }
         await c.query("update orders set status='received',received_at=now() where id=$1",[orderId]);
-        await ledger(c,o,'fee',o.fee);await ledger(c,o,'payout',o.net);await notify(c,o.owner_id,orderId,'received','ผู้ซื้อยืนยันรับแล้ว บันทึกยอดสุทธิจำลองเรียบร้อย');await audit(c,user,action,orderId);return {orderId,status:'received'};
+        await ledger(c,o,'fee',o.fee);await ledger(c,o,'payout',o.net);await notify(c,o.owner_id,orderId,'received','ผู้ซื้อยืนยันรับแล้ว บันทึกยอดสุทธิเรียบร้อย');await audit(c,user,action,orderId);return {orderId,status:'received'};
       }
       if(action==='case.open'){
         const reason=str(input.reason,'เหตุผล',4000);
         if(o.status==='disputed'){const existing=await c.query("select id from cases where order_id=$1 and status='open'",[orderId]);return {caseId:existing.rows[0].id};}
         if(!['paid','sent'].includes(o.status))fail('เปิดเคสได้หลังชำระเงินและก่อนยืนยันรับ',409);
-        const caseId=id('case');await c.query('insert into cases(id,order_id,buyer_id,reason) values($1,$2,$3,$4)',[caseId,orderId,user.id,reason]);
+        const caseId=id('case');await c.query('insert into cases(id,order_id,buyer_id,reason) values($1,$2,$3,$4)',[caseId,orderId,o.buyer_id,reason]);
         await c.query("update orders set status='disputed' where id=$1",[orderId]);await audit(c,user,action,orderId,reason);return {caseId};
       }
       fail('ไม่พบคำสั่ง',404);
@@ -455,7 +455,7 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
         await c.query("update orders set status='refunded' where id=$1",[o.id]);await c.query("update payments set status='refunded' where order_id=$1",[o.id]);
         await c.query("update voucher_units set status='quarantined' where order_id=$1",[o.id]);await ledger(c,o,'refund',o.total);
       }else{await c.query("update orders set status='paid' where id=$1",[o.id]);}
-      await audit(c,user,action,cas.order_id,reason,{resolution:input.resolution});await notify(c,o.buyer_id,o.id,'case-'+caseId,'ผู้ดูแลปิดเคส: '+(input.resolution==='refund'?'คืนเงินจำลองแล้ว':'ให้ร้านส่งมอบใหม่'));return {caseId,resolution:input.resolution};
+      await audit(c,user,action,cas.order_id,reason,{resolution:input.resolution});await notify(c,o.buyer_id,o.id,'case-'+caseId,'ผู้ดูแลปิดเคส: '+(input.resolution==='refund'?'คืนเงินแล้ว':'ให้ร้านส่งมอบใหม่'));return {caseId,resolution:input.resolution};
     }
     if(action==='favorite.toggle'){
       const hotelId=str(input.hotelId,'โรงแรม',100);const exists=await c.query('delete from favorites where user_id=$1 and hotel_id=$2 returning hotel_id',[user.id,hotelId]);
@@ -474,7 +474,7 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       await audit(c,user,action,storeId);return {storeId,status};
     }
     if(action==='store.review'){
-      admin(user);if(!['approved','changes'].includes(input.status))fail('สถานะไม่ถูกต้อง');
+      admin(user);if(!['approved','changes','paused'].includes(input.status))fail('สถานะไม่ถูกต้อง');
       const storeId=str(input.storeId,'ร้าน',100),reason=str(input.reason??'','เหตุผล',4000,input.status!=='approved');
       if(input.status==='approved'&&!(await c.query("select 1 from stores where id=$1 and type='agency'",[storeId])).rowCount)fail('อนุมัติได้เฉพาะเอเจนซี่',403);
       const row=await c.query('update stores set status=$2,reason=$3,updated_at=now() where id=$1 returning owner_id',[storeId,input.status,reason]);if(!row.rowCount)fail('ไม่พบร้าน',404);
@@ -671,6 +671,45 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       const recommendedHigh=input.recommendedHigh==null?null:integer(input.recommendedHigh,'ราคาแนะนำสูงสุด',1);
       if((recommendedLow===null)!==(recommendedHigh===null)||(recommendedLow!==null&&recommendedHigh!==null&&recommendedLow>recommendedHigh))fail('กรุณาตรวจสอบช่วงราคาแนะนำ');
       const rateId=id('rate');await c.query('insert into direct_rates(id,hotel_id,room,price,stay_date,valid_until,source,data,created_by) values($1,$2,$3,$4,$5,$6,$7,$8,$9)',[rateId,hotelId,room,price,stayDate,validUntil,source,JSON.stringify({...data,recommendedLow,recommendedHigh}),user.id]);await audit(c,user,action,rateId,'',{hotelId,room,price});return {rateId};
+    }
+    if(action==='hotel.save'){
+      admin(user);
+      const hotelId=input.id?str(input.id,'รหัสโรงแรม',100):id('hotel');
+      const name=str(input.name,'ชื่อโรงแรม',200),thai=str(input.thai??'','ชื่อภาษาไทย',200,false),city=str(input.city,'จังหวัด / เมือง',100),area=str(input.area??'','ย่าน / ทำเล',100,false);
+      const dup=await c.query("select id from hotels where lower(btrim(data->>'name'))=lower($1) and id<>$2",[name,hotelId]);
+      if(dup.rowCount)fail('มีโรงแรมชื่อนี้อยู่ในระบบแล้ว',409);
+      const rawRooms=Array.isArray(input.rooms)?input.rooms:String(input.rooms??'').split(',').map(s=>s.trim()).filter(Boolean);
+      const rooms=Array.from(new Set(rawRooms.map((r:unknown)=>str(r,'ประเภทห้องพัก',200))));
+      const official=str(input.official??'','เว็บไซต์โรงแรม',1000,false);
+      if(official&&!/^https?:\/\//.test(official))fail('เว็บไซต์โรงแรมต้องขึ้นต้นด้วย http:// หรือ https://');
+      const img=str(input.img??'/images/hotel-placeholder.webp','รูปภาพโรงแรม',1000,false);
+      const payload={id:hotelId,name,thai,city,area,aliases:str(input.aliases??'','คำค้นอื่น',500,false),description:str(input.description??'','รายละเอียดโรงแรม',4000,false),official,img,feature:str(input.feature??'','สิ่งอำนวยความสะดวก',1000,false),rooms};
+      await c.query('insert into hotels(id,data) values($1,$2) on conflict(id) do update set data=$2',[hotelId,JSON.stringify(payload)]);
+      await audit(c,user,action,hotelId,'',{name,city,roomsCount:rooms.length});
+      return {hotelId};
+    }
+    if(action==='admin.notifySeller'){
+      admin(user);
+      const orderId=str(input.orderId,'ออเดอร์',100),message=str(input.message??'กรุณาตรวจสอบและจัดส่งวอยเชอร์สำหรับคำสั่งซื้อนี้โดยเร็ว','ข้อความแจ้งเตือน',500);
+      const o=(await c.query('select o.id,s.owner_id from orders o join stores s on s.id=o.store_id where o.id=$1',[orderId])).rows[0];
+      if(!o)fail('ไม่พบออเดอร์',404);
+      await notify(c,o.owner_id,orderId,'admin-remind-'+id('n'),message);
+      await audit(c,user,action,orderId,message,{ownerId:o.owner_id});
+      return {orderId,notified:true};
+    }
+    if(action==='admin.payout.record'){
+      admin(user);
+      const orderId=str(input.orderId,'ออเดอร์',100),transferRef=str(input.transferRef,'เลขอ้างอิงการโอน',200),transferredAt=str(input.transferredAt,'วันเวลาโอนเงิน',100),note=str(input.note??'','หมายเหตุ',1000,false);
+      const o=(await c.query('select o.id,o.status,o.net,o.store_id,s.owner_id from orders o join stores s on s.id=o.store_id where o.id=$1 for update of o',[orderId])).rows[0];
+      if(!o)fail('ไม่พบออเดอร์',404);
+      if(o.status!=='received')fail('บันทึกโอนเงินได้เฉพาะออเดอร์ที่ผู้ซื้อยืนยันรับแล้ว',409);
+      const openCase=await c.query("select 1 from cases where order_id=$1 and status='open' limit 1",[orderId]);
+      if(openCase.rowCount)fail('ออเดอร์มีข้อพิพาทค้างอยู่ ระงับการจ่ายเงิน',409);
+      const already=await c.query("select 1 from audit_logs where action='admin.payout.record' and target_id=$1 limit 1",[orderId]);
+      if(already.rowCount)fail('ออเดอร์นี้บันทึกการโอนเงินไปแล้ว ป้องกันการจ่ายซ้ำ',409);
+      await audit(c,user,action,orderId,note||transferRef,{transferRef,transferredAt,net:o.net,storeId:o.store_id});
+      await notify(c,o.owner_id,orderId,'payout-recorded-'+id('n'),`แอดมินโอนเงินยอด ${Math.round(o.net/100).toLocaleString('th-TH')} บาทแล้ว (อ้างอิง ${transferRef})`);
+      return {orderId,recorded:true};
     }
     fail('ไม่พบคำสั่ง',404);
   });}catch(error:any){

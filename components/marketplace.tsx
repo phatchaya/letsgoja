@@ -135,6 +135,7 @@ export default function Marketplace() {
         && state?.me
         && state.stores.some(s => s.ownerId === state.me?.id && s.type === 'agency' && s.status === 'approved')
     );
+    const isAdminShell = Boolean(pathname === '/admin' && state?.me?.role === 'admin');
     async function handleLogout() {
         try {
             await request('/api/auth', { action: 'logout' });
@@ -145,9 +146,9 @@ export default function Marketplace() {
             setError((err as Error).message);
         }
     }
-    if (isPartnerShell && common) {
+    if ((isPartnerShell || isAdminShell) && common) {
         return <>
-            <Merchant {...common} onLogout={handleLogout} />
+            {isAdminShell ? <Admin {...common} onLogout={handleLogout} /> : <Merchant {...common} onLogout={handleLogout} />}
             {visibleError ? <div className="toast error-toast" role="alert"><span>{visibleError}</span><button aria-label="ปิดข้อความผิดพลาด" onClick={dismissError}><Icon name="close" size={18}/></button></div> : notice ? <div className="toast" role="status"><Icon name="check" size={18}/><span>{notice}</span><button aria-label="ปิดข้อความ" onClick={() => setNotice('')}><Icon name="close" size={18}/></button></div> : null}
         </>;
     }

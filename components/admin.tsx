@@ -1,102 +1,271 @@
 'use client';
-import { VoucherDetailsRows } from './voucher-details';
-import { VoucherFileDownloads } from './voucher-files';
 import Link from 'next/link';
-import { useState } from 'react';
-import { AppState, Mutate, type Offer, Field, Head, Badge, Demo, Product, AuthNeeded, Empty, money, date, safeExternal, storeTypeText } from './ui';
-import { OrderCard } from './transactions';
-import { AdminStock, AdminDeliveries } from './admin-stock';
-function TransferReview({order,mutate}:{order:AppState['orders'][number];mutate:Mutate}){
-    const [busy,setBusy]=useState(false);
-    return <section className="panel stack"><h3>ตรวจยอดโอน · {order.id}</h3><p>ยอดตามคำสั่งซื้อ <b>{money(order.total)}</b> · ผู้ซื้อ {order.buyerId}</p>
-        <a className="secondary button" href={`/api/orders/${encodeURIComponent(order.id)}/transfer-slip`}>ดาวน์โหลดสลิป</a>
-        <p className="notice">ตรวจรายการเงินเข้าบัญชีธนาคารกสิกรไทย 025-3-33742-7 ว่ายอดและรายการตรงกันก่อนยืนยัน</p>
-        <form className="stack" onSubmit={async e=>{e.preventDefault();if(busy)return;const f=new FormData(e.currentTarget);setBusy(true);try{await mutate('bank_transfer.review',{orderId:order.id,decision:f.get('decision'),reason:f.get('reason')});}finally{setBusy(false);}}}>
-            <Field label="ผลการตรวจ"><select name="decision" required><option value="approve">พบยอดเงินเข้าตรงกัน · อนุมัติ</option><option value="reject">ไม่พบยอดหรือข้อมูลไม่ตรง · ปฏิเสธ</option></select></Field>
-            <Field label="บันทึกผลตรวจ / เหตุผลปฏิเสธ"><input name="reason" maxLength={1000} placeholder="ระบุเลขอ้างอิงหรือเหตุผล" required/></Field>
-            <button className="blue-button" disabled={busy}>{busy?'กำลังบันทึก…':'บันทึกผลตรวจยอด'}</button>
-        </form>
-    </section>;
-}
-export function Admin({ state, mutate }: {
+import { useMemo, useState } from 'react';
+import { BrandHome } from './brand';
+import { AppState, AuthNeeded, Empty, Icon, Mutate } from './ui';
+import type { AdminSection } from './admin-helpers';
+import { AdminDashboard } from './admin-dashboard';
+import { AdminOrders } from './admin-orders';
+import { AdminAgencies } from './admin-agencies';
+import { AdminVouchers } from './admin-vouchers';
+import { AdminHotels } from './admin-hotels';
+import { AdminStock } from './admin-stock';
+import { AdminBuyers } from './admin-buyers';
+import { AdminFinance } from './admin-finance';
+import { AdminDisputes } from './admin-disputes';
+import { AdminReports } from './admin-reports';
+import { AdminAudit } from './admin-audit';
+import { AdminSettings } from './admin-settings';
+
+export function Admin({
+    state,
+    mutate,
+    onLogout,
+}: {
     state: AppState;
     mutate: Mutate;
-}) { const [tab, setTab] = useState('reviews'); if (!state.me)
-    return <div className="shell inner"><AuthNeeded path="/admin"/></div>; if (state.me.role !== 'admin')
-    return <div className="shell inner"><Empty title="หน้านี้สำหรับเจ้าหน้าที่" body="บัญชีของคุณไม่มีสิทธิ์เข้าถึงงานแอดมิน" href="/profile" label="กลับโปรไฟล์"/></div>; const pendingStores = state.stores.filter(s => s.status !== 'approved'), pendingOffers = state.offers.filter(o => o.status === 'pending'), cases = state.cases; return <div className="shell inner"><Head title="ศูนย์จัดการแอดมิน" body="ตรวจร้านและประกาศ ดูแลออเดอร์ เคส และราคาอ้างอิง"><Demo /></Head><div className="metrics"><div className="metric"><div><small>ร้านรอตรวจ / แก้ไข</small><strong>{pendingStores.length} ร้าน</strong></div></div><div className="metric"><div><small>ประกาศรอตรวจ</small><strong>{pendingOffers.length} ประกาศ</strong></div></div><div className="metric"><div><small>เคสที่ยังเปิดอยู่</small><strong>{cases.filter(c => c.status === 'open').length} เคส</strong></div></div></div><div className="tabs dashboard-tabs">{[['reviews', 'ตรวจร้านและประกาศ'], ['orders', 'ออเดอร์ทั้งหมด'], ['stock', 'คลังวอยเชอร์'], ['deliveries', 'ประวัติส่งมอบ'], ['cases', 'แก้ไขเคส'], ['rates', 'เรตจองตรง'], ['settings', 'ค่าฝากขาย'], ['users', 'ผู้ใช้'], ['audit', 'ประวัติการดำเนินการ']].map(([key, label]) => <button key={key} onClick={() => setTab(key)} className={tab === key ? 'active' : ''}>{label}</button>)}</div>{tab === 'reviews' ? <div className="split-grid equal"><section className="stack"><h2>ตรวจร้านค้า</h2>{state.stores.map(s => <article className="panel" key={s.id}><div className="row"><h3>{s.name}</h3><Badge status={s.status}/></div><p className="muted">{storeTypeText(s.type)} · เจ้าของ {s.ownerId}</p><p>{s.bio}</p><p>เจ้าของรีวิว: {s.reviewOwner}</p><p>ผู้ประสานงาน: {s.coordinator || '—'}</p><p>แหล่งวอยเชอร์: {s.source || '—'}</p>{safeExternal(s.reviewUrl) ? <a href={safeExternal(s.reviewUrl)} target="_blank" rel="noreferrer" className="text-link">เปิดช่องทางรีวิว ↗</a> : null}<ReviewForm action="store.review" itemId={s.id} mutate={mutate}/></article>)}</section><section className="stack"><h2>ตรวจประกาศ · รออนุมัติ {pendingOffers.length} รายการ</h2>
-    {state.offers.filter(o=>o.status==='draft'&&(o.draftData?.requestedHotel||o.draftData?.requestedRoom)).map(o=>
-        <article className="panel" key={o.id}><h3>คำขอเพิ่มโรงแรมหรือห้อง</h3><p>{o.storeName}</p>
-            <p>{String(o.draftData?.requestedHotel??'')} · {String(o.draftData?.requestedRoom??'')}</p>
-            <ResolveHotelRequest offer={o} state={state} mutate={mutate}/>
-        </article>)}{state.offers.filter(o => ['pending','approved','ready','paused','suspended','changes','rejected'].includes(o.status)).sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending') || Date.parse(b.createdAt||'0')-Date.parse(a.createdAt||'0')).map(o => <article className="panel" key={o.id}><div className="row"><b>{o.storeName} · {o.room}</b><Badge status={o.status}/></div><Product offer={o} hotel={state.hotels.find(h => h.id === o.hotelId)}/><p className="voucher-terms">{o.terms}</p><div className="info-list"><VoucherDetailsRows offer={o}/></div><p className="muted">แหล่งวอยเชอร์: {o.source} · ผู้สร้างรีวิว: {o.reviewOwner}</p><div className="row"><b>{money(o.price)} · {o.quantity} ใบ</b><Link href={'/offers/' + o.id} className="text-link">รายละเอียด</Link></div>{o.voucherFileCount ? <VoucherFileDownloads offerId={o.id} count={o.voucherFileCount}/> : null}{o.itemReviews?.length ? <details className="stack"><summary>ตรวจหลักฐานรายใบ</summary><ol>
-        {o.itemReviews.map(item=><li key={item.id} className="row">
-            <a href={`/api/voucher-files/${encodeURIComponent(o.id)}/${item.id}`}>ไฟล์ใบที่ {item.slot}</a>
-            {item.verified?<span>ตรวจแล้ว</span>:<VerifyItem unitId={item.id} mutate={mutate}/>}
-        </li>)}
-    </ol></details>:null}
-    {['pending','approved','ready','paused'].includes(o.status) && <ReviewForm action="offer.review" itemId={o.id} status={o.status} mutate={mutate}/>}</article>)}</section></div> : tab === 'orders' ? <div className="stack"><h2>สลิปโอนเงินรอตรวจ · {state.orders.filter(o=>o.status==='payment_review').length} รายการ</h2>{state.orders.filter(o=>o.status==='payment_review'&&o.paymentMethod==='bank_transfer').map(o=><TransferReview key={o.id} order={o} mutate={mutate}/>)}<div className="order-grid">{state.orders.length ? state.orders.map(o => <OrderCard key={o.id} state={state} order={o}/>) : <p className="muted">ยังไม่มีออเดอร์</p>}</div></div> : tab === 'stock' ? <AdminStock/> : tab === 'deliveries' ? <AdminDeliveries/> : tab === 'cases' ? <div className="order-grid">{cases.length ? cases.map(c => <section className="panel" key={c.id}><div className="row"><h3>เคส #{c.id}</h3><Badge status={c.status}/></div><Link className="text-link" href={'/orders/' + c.orderId}>ออเดอร์ {c.orderId}</Link><p>{c.reason}</p><p className="muted">เปิดเมื่อ {date(c.createdAt)}</p>{c.status === 'open' ? <CaseForm caseId={c.id} mutate={mutate}/> : <p className="notice">{c.resolution === 'refund' ? 'คืนเงินแล้ว' : 'ให้ส่งใหม่'} · {c.adminReason || c.resolutionReason}</p>}</section>) : <div className="panel"><p>ยังไม่มีเคสที่ต้องตรวจสอบ</p></div>}</div> : tab === 'rates' ? <RateAdmin state={state} mutate={mutate}/> : tab === 'settings' ? <FeeForm state={state} mutate={mutate}/> : tab === 'users' ? <section className="panel table-wrap"><h2>ผู้ใช้ในระบบ</h2><table className="compact-table"><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>บทบาท</th><th>รหัสสมาชิก</th></tr></thead><tbody>{state.admin?.users?.map(u => <tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td>{u.role}</td><td>{u.id}</td></tr>)}</tbody></table></section> : <section className="panel"><h2>ประวัติการดำเนินการ</h2><p className="muted">ผู้ดำเนินการ เวลา เหตุผล และการเปลี่ยนแปลงที่บันทึกบนเซิร์ฟเวอร์</p><div className="stack">{state.admin?.audit?.slice(0, 100).map((entry, i) => <div className="list-row" key={i}>{Object.entries(entry).map(([key, value]) => <p key={key}><b>{key}</b>: {typeof value === 'object' ? JSON.stringify(value) : String(value)}</p>)}</div>)}</div></section>}</div>; }
-function ResolveHotelRequest({offer,state,mutate}:{offer:Offer;state:AppState;mutate:Mutate}) {
-    const [busy,setBusy]=useState(false);
-    return <form className="stack" onSubmit={async e=>{
+    onLogout?: () => Promise<void> | void;
+}) {
+    const [section, setSection] = useState<AdminSection>('dashboard');
+    const [navOpts, setNavOpts] = useState<{ statusFilter?: string; search?: string; targetId?: string }>({});
+    const [globalSearch, setGlobalSearch] = useState('');
+    const [drawerOpen, setDrawerOpen] = useState(false);
+    const [showNotices, setShowNotices] = useState(false);
+    const [showHelp, setShowHelp] = useState(false);
+    const [showProfileMenu, setShowProfileMenu] = useState(false);
+
+    if (!state.me) return <div className="shell inner"><AuthNeeded path="/admin" /></div>;
+    if (state.me.role !== 'admin') {
+        return <div className="shell inner"><Empty title="หน้านี้สำหรับเจ้าหน้าที่" body="บัญชีของคุณไม่มีสิทธิ์เข้าถึงงานแอดมิน" href="/profile" label="กลับโปรไฟล์" /></div>;
+    }
+
+    const badges = useMemo(() => ({
+        orders: state.orders.filter(o => o.status === 'payment_review').length,
+        vouchers: state.offers.filter(o => o.status === 'pending').length + state.offers.filter(o => o.status === 'draft' && (o.draftData?.requestedHotel || o.draftData?.requestedRoom)).length,
+        agencies: state.stores.filter(s => s.status !== 'approved').length,
+        disputes: state.cases.filter(c => c.status === 'open').length,
+    }), [state.orders, state.offers, state.stores, state.cases]);
+
+    function navigate(next: AdminSection, opts: { statusFilter?: string; search?: string; targetId?: string } = {}) {
+        setSection(next);
+        setNavOpts(opts);
+        setDrawerOpen(false);
+    }
+
+    function handleGlobalSearchSubmit(e: React.FormEvent) {
         e.preventDefault();
-        if(busy)return;
-        const payload=Object.fromEntries(new FormData(e.currentTarget));
-        setBusy(true);
-        try{await mutate('hotel.request.resolve',{...payload,offerId:offer.id});}finally{setBusy(false);}
-    }}>
-        <Field label="โรงแรมในฐานกลาง"><select name="hotelId" required defaultValue={offer.hotelId??''}>
-            <option value="">เลือกโรงแรม</option>{state.hotels.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}
-        </select></Field>
-        <Field label="ชื่อห้องที่ยืนยันแล้ว"><input name="room" defaultValue={String(offer.draftData?.requestedRoom??'')} maxLength={200}/></Field>
-        <button className="secondary button" disabled={busy}>ยืนยันข้อมูลให้ร้าน</button>
-    </form>;
+        const q = globalSearch.trim();
+        if (!q) return;
+        const ql = q.toLowerCase();
+        const orderHit = state.orders.find(o => o.id.toLowerCase().includes(ql));
+        if (orderHit || ql.startsWith('#lgj') || ql.startsWith('lgj-')) {
+            navigate('orders', { search: q, targetId: orderHit?.id });
+            return;
+        }
+        const offerHit = state.offers.find(o => o.id.toLowerCase().includes(ql));
+        if (offerHit || ql.startsWith('vch-')) {
+            navigate('vouchers', { targetId: offerHit?.id, statusFilter: offerHit?.status === 'pending' ? 'pending' : 'approved' });
+            return;
+        }
+        const storeHit = state.stores.find(s => s.name.toLowerCase().includes(ql));
+        if (storeHit) {
+            navigate('agencies');
+            return;
+        }
+        navigate('orders', { search: q });
+    }
+
+    const menuItems: { key: AdminSection; label: string; icon: string; badge?: number; sub?: { label: string; status: string }[] }[] = [
+        { key: 'dashboard', label: 'แดชบอร์ด', icon: 'home' },
+        { key: 'orders', label: 'จัดการคำสั่งซื้อ', icon: 'bag', badge: badges.orders },
+        {
+            key: 'vouchers',
+            label: 'ตรวจสอบวอยเชอร์',
+            icon: 'ticket',
+            badge: badges.vouchers,
+            sub: [
+                { label: 'รอตรวจสอบ', status: 'pending' },
+                { label: 'อนุมัติแล้ว', status: 'approved' },
+                { label: 'ไม่ผ่าน', status: 'rejected' },
+            ],
+        },
+        { key: 'agencies', label: 'จัดการเอเจนซี่', icon: 'shop', badge: badges.agencies },
+        { key: 'hotels', label: 'โรงแรมและห้องพัก', icon: 'building' },
+        { key: 'stock', label: 'สต็อกและคลัง', icon: 'layers' },
+        { key: 'buyers', label: 'จัดการผู้ซื้อ', icon: 'users' },
+        { key: 'finance', label: 'การเงินและค่าธรรมเนียม', icon: 'creditCard' },
+        { key: 'disputes', label: 'ข้อร้องเรียนและปัญหา', icon: 'headphones', badge: badges.disputes },
+        { key: 'reports', label: 'รายงานและสถิติ', icon: 'chart' },
+        { key: 'audit', label: 'ประวัติการดำเนินการ', icon: 'history' },
+        { key: 'settings', label: 'ตั้งค่าระบบ', icon: 'settings' },
+    ];
+
+    const totalNotices = badges.orders + badges.vouchers + badges.agencies + badges.disputes;
+
+    return (
+        <div className="admin-app">
+            {drawerOpen && <div className="admin-sidebar-backdrop" onClick={() => setDrawerOpen(false)} />}
+            <aside className={`admin-sidebar ${drawerOpen ? 'is-open' : ''}`} aria-label="เมนูศูนย์จัดการแอดมิน">
+                <div className="admin-sidebar-brand">
+                    <BrandHome surface="dark" />
+                    <div className="admin-brand-sub">
+                        <strong>ศูนย์จัดการแอดมิน</strong>
+                        <small>ADMIN CENTER</small>
+                    </div>
+                </div>
+                <nav className="admin-nav">
+                    {menuItems.map(item => {
+                        const active = section === item.key;
+                        return (
+                            <div key={item.key} className="admin-nav-group">
+                                <button
+                                    type="button"
+                                    className={`admin-nav-item ${active ? 'is-active' : ''}`}
+                                    onClick={() => navigate(item.key)}
+                                >
+                                    <span className="admin-nav-left">
+                                        <Icon name={item.icon} size={18} />
+                                        <span>{item.label}</span>
+                                    </span>
+                                    {item.badge ? <span className="admin-nav-badge">{item.badge}</span> : null}
+                                </button>
+                                {active && item.sub && (
+                                    <div className="admin-nav-sub">
+                                        {item.sub.map(s => (
+                                            <button
+                                                key={s.status}
+                                                type="button"
+                                                className={navOpts.statusFilter === s.status || (!navOpts.statusFilter && s.status === 'pending') ? 'is-current' : ''}
+                                                onClick={() => navigate('vouchers', { statusFilter: s.status })}
+                                            >
+                                                &bull; {s.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </nav>
+                <div className="admin-sidebar-foot">
+                    <Link href="/hotels" className="admin-nav-item">
+                        <span className="admin-nav-left"><Icon name="externalLink" size={17} /><span>กลับหน้าเว็บผู้ซื้อ</span></span>
+                    </Link>
+                </div>
+            </aside>
+
+            <div className="admin-workspace">
+                <header className="admin-topbar">
+                    <div className="admin-topbar-left">
+                        <button type="button" className="admin-mobile-menu" onClick={() => setDrawerOpen(v => !v)} aria-label="เปิดเมนูแอดมิน">
+                            <Icon name="menu" size={20} />
+                        </button>
+                        <form className="admin-global-search" onSubmit={handleGlobalSearchSubmit}>
+                            <Icon name="search" size={16} />
+                            <input
+                                type="search"
+                                value={globalSearch}
+                                onChange={e => setGlobalSearch(e.target.value)}
+                                placeholder="ค้นหา Order, วอยเชอร์, เอเจนซี่, โรงแรม..."
+                            />
+                        </form>
+                    </div>
+                    <div className="admin-topbar-right">
+                        <div className="admin-popover-wrap">
+                            <button type="button" className="admin-top-icon-btn" onClick={() => { setShowNotices(v => !v); setShowProfileMenu(false); }} aria-label="การแจ้งเตือน">
+                                <Icon name="bell" size={19} />
+                                {totalNotices > 0 && <span className="admin-top-badge">{totalNotices}</span>}
+                            </button>
+                            {showNotices && (
+                                <div className="admin-popover">
+                                    <div className="admin-row-between"><strong>งานที่รอแอดมินตรวจสอบ ({totalNotices})</strong><button type="button" className="admin-icon-btn" onClick={() => setShowNotices(false)}><Icon name="close" size={15} /></button></div>
+                                    <button type="button" className="admin-pop-item" onClick={() => { setShowNotices(false); navigate('orders', { statusFilter: 'payment_review' }); }}>
+                                        <span>สลิปโอนเงินรอตรวจสอบ</span><b>{badges.orders}</b>
+                                    </button>
+                                    <button type="button" className="admin-pop-item" onClick={() => { setShowNotices(false); navigate('vouchers', { statusFilter: 'pending' }); }}>
+                                        <span>รายการวอยเชอร์รอตรวจสอบ</span><b>{badges.vouchers}</b>
+                                    </button>
+                                    <button type="button" className="admin-pop-item" onClick={() => { setShowNotices(false); navigate('agencies', { statusFilter: 'pending' }); }}>
+                                        <span>เอเจนซี่รออนุมัติ</span><b>{badges.agencies}</b>
+                                    </button>
+                                    <button type="button" className="admin-pop-item" onClick={() => { setShowNotices(false); navigate('disputes', { statusFilter: 'open' }); }}>
+                                        <span>ข้อร้องเรียนค้างอยู่</span><b>{badges.disputes}</b>
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
+                        <button type="button" className="admin-top-icon-btn" onClick={() => setShowHelp(true)} aria-label="ขอบเขตและคู่มือแอดมิน">
+                            <Icon name="help" size={19} />
+                        </button>
+
+                        <div className="admin-popover-wrap">
+                            <button type="button" className="admin-profile-btn" onClick={() => { setShowProfileMenu(v => !v); setShowNotices(false); }}>
+                                <span className="admin-avatar">{state.me.name.slice(0, 1).toUpperCase()}</span>
+                                <span>{state.me.name}</span>
+                                <Icon name="chevron" size={15} />
+                            </button>
+                            {showProfileMenu && (
+                                <div className="admin-popover">
+                                    <div className="admin-pop-head">
+                                        <strong>{state.me.name}</strong>
+                                        <small className="admin-muted">{state.me.email}</small>
+                                    </div>
+                                    <Link href="/profile" className="admin-pop-item">โปรไฟล์บัญชี</Link>
+                                    <Link href="/hotels" className="admin-pop-item">หน้าเว็บผู้ซื้อ</Link>
+                                    {onLogout && (
+                                        <button type="button" className="admin-pop-item is-danger" onClick={() => void onLogout()}>
+                                            <span>ออกจากระบบ</span>
+                                            <Icon name="logout" size={15} />
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </header>
+
+                <main className="admin-main" id="content" tabIndex={-1}>
+                    {section === 'dashboard' && <AdminDashboard state={state} onNavigate={navigate} />}
+                    {section === 'orders' && (
+                        <AdminOrders
+                            state={state}
+                            mutate={mutate}
+                            initialStatus={navOpts.statusFilter}
+                            initialSearch={navOpts.search}
+                            initialTargetId={navOpts.targetId}
+                            onOpenCase={orderId => navigate('disputes', { statusFilter: 'open', targetId: orderId })}
+                        />
+                    )}
+                    {section === 'agencies' && <AdminAgencies state={state} mutate={mutate} initialStatus={navOpts.statusFilter} />}
+                    {section === 'vouchers' && <AdminVouchers state={state} mutate={mutate} initialStatus={navOpts.statusFilter} initialTargetId={navOpts.targetId} />}
+                    {section === 'hotels' && <AdminHotels state={state} mutate={mutate} />}
+                    {section === 'stock' && <AdminStock state={state} />}
+                    {section === 'buyers' && <AdminBuyers state={state} />}
+                    {section === 'finance' && <AdminFinance state={state} mutate={mutate} initialStatus={navOpts.statusFilter} />}
+                    {section === 'disputes' && <AdminDisputes state={state} mutate={mutate} initialStatus={navOpts.statusFilter} initialTargetId={navOpts.targetId} />}
+                    {section === 'reports' && <AdminReports state={state} />}
+                    {section === 'audit' && <AdminAudit state={state} />}
+                    {section === 'settings' && <AdminSettings state={state} mutate={mutate} />}
+                </main>
+            </div>
+
+            {showHelp && (
+                <div className="admin-drawer-backdrop" onClick={() => setShowHelp(false)}>
+                    <div className="admin-modal" onClick={e => e.stopPropagation()} role="dialog" aria-label="ขอบเขตหน้าที่แอดมิน">
+                        <div className="admin-row-between">
+                            <h3><Icon name="shieldAlert" size={18} /> ขอบเขตการทำงานและสิทธิ์ของแอดมิน</h3>
+                            <button type="button" className="admin-icon-btn" onClick={() => setShowHelp(false)}><Icon name="close" size={18} /></button>
+                        </div>
+                        <ul className="admin-help-list">
+                            <li>แอดมินตรวจสอบยอดโอน อนุมัติเอเจนซี่ อนุมัติรายการวอยเชอร์ จัดการข้อมูลกลางโรงแรม และแก้ไขข้อร้องเรียน</li>
+                            <li>ห้ามเลือกเลข Voucher No. หรือกดส่งวอยเชอร์แทนเอเจนซี่ผู้ขาย</li>
+                            <li>ห้ามเพิ่มหรือตัดสต็อกแทนเอเจนซี่ และห้ามแก้ราคาขายหรือต้นทุนโดยพลการ</li>
+                            <li>ห้ามยืนยันรับวอยเชอร์แทนผู้ซื้อ และห้ามแก้ไขหรือลบประวัติการดำเนินการ (Audit Log)</li>
+                        </ul>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
 }
-function VerifyItem({unitId,mutate}:{unitId:string;mutate:Mutate}) {
-    const [busy,setBusy]=useState(false);
-    return <button type="button" className="secondary button" disabled={busy} onClick={async()=>{
-        if(busy)return;
-        setBusy(true);
-        try {await mutate('offer.verifyItem',{unitId});} finally {setBusy(false);}
-    }}>ยืนยันใบนี้</button>;
-}
-function ReviewForm({ action, itemId, status, mutate }: {
-    action: string;
-    itemId: string;
-    status?: string;
-    mutate: Mutate;
-}) { const [busy, setBusy] = useState(false); return <form className="stack moderation" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); try {
-    await mutate(action, { [action === 'store.review' ? 'storeId' : 'offerId']: itemId, status: f.get('status'), reason: f.get('reason') });
-}
-finally {
-    setBusy(false);
-} }}><Field label="ผลการตรวจ"><select name="status">{(!status||status==='pending')&&<>
-    <option value="approved">อนุมัติ</option><option value="changes">ส่งกลับให้แก้ไข</option>
-    {action==='offer.review'&&<option value="rejected">ไม่อนุมัติ</option>}</>}
-    {action==='offer.review'&&<option value="paused">ระงับประกาศ</option>}</select></Field><Field label="เหตุผล / บันทึกการตรวจ"><input name="reason" required maxLength={1000} placeholder="ตรวจรายละเอียดและหลักฐานแล้ว…"/></Field><button className="secondary button" disabled={busy}>บันทึกผลตรวจ</button></form>; }
-function CaseForm({ caseId, mutate }: {
-    caseId: string;
-    mutate: Mutate;
-}) { const [busy, setBusy] = useState(false); return <form className="stack" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); try {
-    await mutate('case.resolve', { caseId, resolution: f.get('resolution'), reason: f.get('reason') });
-}
-finally {
-    setBusy(false);
-} }}><Field label="แนวทางแก้ไข"><select name="resolution"><option value="resend">ให้ร้านส่งใหม่และรอผู้ซื้อตรวจสอบอีกครั้ง</option><option value="refund">อนุมัติคืนเงิน</option></select></Field><Field label="เหตุผลและผลการตรวจหลักฐาน"><textarea name="reason" required minLength={5} maxLength={2000} rows={3}/></Field><button className="blue-button" disabled={busy}>ยืนยันการแก้ไขเคส</button></form>; }
-function FeeForm({ state, mutate }: {
-    state: AppState;
-    mutate: Mutate;
-}) { const [value, setValue] = useState(state.settings.feeBps / 100), [allowPrice, setAllowPrice] = useState(Boolean(state.settings.allowSellerPriceUpdates)), [busy, setBusy] = useState(false); return <section className="panel settings-panel"><h2>อัตราค่าฝากขายจากกำไรสำหรับออเดอร์ใหม่</h2><p className="notice">คิดจากราคาขายหักต้นทุนต่อใบ (กำไรต่ำกว่าศูนย์คิดค่าฝากขาย 0 บาท) ออเดอร์เดิมรักษายอดที่บันทึกไว้ตอนซื้อ และบันทึกค่าฝากขายเมื่อผู้ซื้อยืนยันรับ</p><form className="stack" onSubmit={async (e) => { e.preventDefault(); setBusy(true); try {
-    await mutate('settings.save', { feeBps: Math.round(value * 100), allowSellerPriceUpdates: allowPrice });
-}
-finally {
-    setBusy(false);
-} }}><Field label="อัตราค่าฝากขาย (%)"><input type="number" min={0} max={50} step={0.01} value={value} onChange={e => setValue(Number(e.target.value))} required/></Field><label className="check-field"><input type="checkbox" checked={allowPrice} onChange={e=>setAllowPrice(e.target.checked)}/>อนุญาตให้ผู้ขายเปลี่ยนราคาโดยไม่ส่งตรวจใหม่</label><button className="blue-button" disabled={busy}>บันทึกอัตราค่าฝากขาย</button></form></section>; }
-function RateAdmin({ state, mutate }: {
-    state: AppState;
-    mutate: Mutate;
-}) { const [busy, setBusy] = useState(false), [hotelId, setHotelId] = useState(state.hotels[0]?.id || ''); const rates = state.admin?.rates || state.rates || []; return <div className="split-grid equal"><section className="panel"><h2>เพิ่มเรตจองตรงที่อนุญาตให้เผยแพร่</h2><form className="stack" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); try {
-    await mutate('rate.save', { hotelId, room: f.get('room'), price: Math.round(Number(f.get('price')) * 100), stayDate: f.get('stayDate'), validUntil: f.get('validUntil'), source: f.get('source'), nights: Number(f.get('nights')), guests: Number(f.get('guests')), breakfast: f.has('breakfast'), weekend: f.has('weekend'), blackouts: String(f.get('blackouts') || '').split(',').map(s => s.trim()).filter(Boolean), mandatoryComplete: f.has('mandatoryComplete'), recommendedLow: f.get('recommendedLow') ? Math.round(Number(f.get('recommendedLow'))*100) : null, recommendedHigh: f.get('recommendedHigh') ? Math.round(Number(f.get('recommendedHigh'))*100) : null,children:f.get('children'),bookingNotice:f.get('bookingNotice'),transfer:f.get('transfer') });
-}
-finally {
-    setBusy(false);
-} }}><Field label="โรงแรม"><select value={hotelId} onChange={e => setHotelId(e.target.value)}>{state.hotels.map(h => <option value={h.id} key={h.id}>{h.name}</option>)}</select></Field><Field label="รูมไทป์"><input name="room" required maxLength={100} list="admin-rooms"/><datalist id="admin-rooms">{Array.from(new Set(state.offers.filter(o => o.hotelId === hotelId).map(o => o.room))).map(room => <option key={room} value={room}/>)}</datalist></Field><div className="form-grid"><Field label="ราคารวมภาษีและค่าบังคับทั้งทริป (บาท)"><input name="price" type="number" min={1} step="0.01" required/></Field><Field label="จำนวนคืน"><input name="nights" type="number" min={1} max={30} defaultValue={1} required/></Field><Field label="จำนวนผู้ใหญ่"><input name="guests" type="number" min={1} max={12} defaultValue={2} required/></Field><Field label="ราคาแนะนำต่ำสุด (บาท)"><input name="recommendedLow" type="number" min={1} step="0.01"/></Field><Field label="ราคาแนะนำสูงสุด (บาท)"><input name="recommendedHigh" type="number" min={1} step="0.01"/></Field><Field label="วันพักที่ใช้อ้างอิง"><input name="stayDate" type="date" required/></Field><Field label="เรตใช้ได้ถึง"><input name="validUntil" type="date" required/></Field></div><div className="actions"><label className="check-field"><input name="breakfast" type="checkbox" defaultChecked/>รวมอาหารเช้า</label><label className="check-field"><input name="weekend" type="checkbox"/>ใช้คืนเสาร์ได้</label></div><Field label="วันงดใช้ (วันที่คั่นด้วยจุลภาค)"><input name="blackouts" placeholder="2027-01-01, 2027-04-13"/></Field><Field label="เงื่อนไขสิทธิ์เด็กของเรตจองตรง"><input name="children" required maxLength={2000}/></Field><Field label="เงื่อนไขจองล่วงหน้าของเรตจองตรง"><input name="bookingNotice" required maxLength={2000}/></Field><Field label="เงื่อนไขโอนสิทธิ์ของเรตจองตรง"><input name="transfer" required maxLength={2000}/></Field><Field label="แหล่งอ้างอิง / เงื่อนไขที่โรงแรมอนุญาตให้เผยแพร่"><textarea name="source" maxLength={1000} rows={3} required/></Field><label className="check-field"><input name="mandatoryComplete" type="checkbox" defaultChecked/>ราคานี้รวมภาษีและค่าบังคับทั้งหมดแล้ว</label><p className="mock-note">วันตรวจสอบบันทึกอัตโนมัติ เปรียบเทียบเมื่อห้อง คืน คน อาหารเช้า คืนเสาร์ วันงดใช้ และค่าใช้จ่ายตรงกันเท่านั้น</p><button className="blue-button" disabled={busy}>บันทึกเรตอ้างอิง</button></form></section><section className="panel"><h2>เรตที่บันทึกไว้</h2>{rates.length ? rates.map((rate, i) => <div className="list-row" key={String(rate.id || i)}><b>{state.hotels.find(h => h.id === rate.hotelId)?.name}</b><p>{String(rate.room)} · {money(Number(rate.price))}</p><p className="muted">วันพัก {date(String(rate.stayDate))} · เรตถึง {date(String(rate.validUntil))}</p><small>{String(rate.source)}</small></div>) : <p className="muted">ยังไม่มีเรตอ้างอิง</p>}</section></div>; }

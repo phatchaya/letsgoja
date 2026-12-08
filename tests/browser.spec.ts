@@ -198,9 +198,10 @@ test('agency opens a shop and previews an offer before admin approval', async ({
  expect((await buyer.request.get(privateSerials)).status()).toBe(404);
  await action(buyer,'order.pay',{orderId});
  expect((await buyer.request.get(purchaseFile)).status()).toBe(404);
- const eligible=await (await admin.request.get('/api/orders/'+orderId+'/eligible-vouchers')).json();
+ expect((await admin.request.get('/api/orders/'+orderId+'/eligible-vouchers')).status()).toBe(404);
+ const eligible=await (await owner.request.get('/api/orders/'+orderId+'/eligible-vouchers')).json();
  const chosen=eligible.items.find((i:any)=>i.number===`SERIAL-${suffix}-2`)??eligible.items[0];
- await action(admin,'order.send',{orderId,unitIds:[chosen.id]});
+ await action(owner,'order.send',{orderId,unitIds:[chosen.id]});
  const received=await buyer.request.get(purchaseFile);
  expect(received.status()).toBe(200);
  const receivedText=(await received.body()).toString();

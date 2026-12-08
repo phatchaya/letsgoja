@@ -13,7 +13,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{orderId:str
       s.owner_id,to_char(f.expires,'YYYY-MM-DD') expires,f.room,h.data->>'name' hotel
       from orders o join stores s on s.id=o.store_id join offers f on f.id=o.offer_id join hotels h on h.id=f.hotel_id
       where o.id=$1 and f.expires >= (now() at time zone 'Asia/Bangkok')::date`,[orderId])).rows[0];
-    if(!order||(user.role!=='admin'&&order.owner_id!==user.id)||order.status!=='paid'||order.allocation_mode!=='manual')return new Response(null,{status:404});
+    if(!order||order.owner_id!==user.id||order.status!=='paid'||order.allocation_mode!=='manual')return new Response(null,{status:404});
     const view=(item:Unit)=>({id:item.id,offerId:item.offer_id,number:item.private_serial?openSerial(item.private_serial,item.id):'',
       batch:item.document_key.split('/')[1],status:item.status,
       preview:`/api/voucher-files/${encodeURIComponent(item.offer_id)}/${encodeURIComponent(item.id)}`});

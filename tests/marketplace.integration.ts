@@ -195,7 +195,10 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       assert.equal((await perform('order.pay',ordered)).status,'paid');
       const selectable=(await query("select id from voucher_units where offer_id=$1 and status='available' order by id",[offer.offerId])).rows;
       await perform('order.send',{...ordered,unitIds:[selectable[0].id]},'seller');
-      assert.equal((await perform('order.send',{...ordered,unitIds:[selectable[0].id]},'admin')).status,'sent');
+      // Admin must never dispatch, update shipment, receive on buyer's behalf, or edit seller listings.
+      await assert.rejects(perform('order.send',{...ordered,unitIds:[selectable[0].id]},'admin'),/ไม่มีสิทธิ์/);
+      await assert.rejects(perform('order.receive',ordered,'admin'),/ไม่มีสิทธิ์/);
+      await assert.rejects(perform('offer.save',{...input,offerId:offer.offerId},'admin'),/เอเจนซี่/);
       assert.equal((await snapshot(users.buyer)).orders.find((o:any)=>o.id===ordered.orderId).delivery.fileCount,1);
       assert.equal((await snapshot(users.seller)).orders.find((o:any)=>o.id===ordered.orderId).delivery.fileCount,0);
       assert.equal((await query('select count(*)::int n from deliveries where order_id=$1',[ordered.orderId])).rows[0].n,1);
@@ -248,12 +251,12 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       await assert.rejects(perform('offer.save',{...input,offerId:offer.offerId,quantity:2},'seller'),/ชุดไฟล์|ผูกกับออเดอร์/);
       await perform('order.cancel',third,'buyer2');
       assert.equal((await snapshot()).offers.find((o:any)=>o.id===offer.offerId).available,1);
-      await assert.rejects(perform('order.send',{...second,unitIds:[deliveredUnit[0].id]},'admin'),/ไม่พร้อมส่ง|จัดสรรแล้ว/);
+      await assert.rejects(perform('order.send',{...second,unitIds:[deliveredUnit[0].id]},'seller'),/ไม่พร้อมส่ง|จัดสรรแล้ว/);
       const free=(await query("select id from voucher_units where offer_id=$1 and status='available' and reviewed_at is not null order by id limit 1",[offer.offerId])).rows[0].id;
-      assert.equal((await perform('order.send',{...second,unitIds:[free]},'admin')).status,'sent');
+      assert.equal((await perform('order.send',{...second,unitIds:[free]},'seller')).status,'sent');
       const {caseId}=await perform('case.open',{orderId:ordered.orderId,reason:'ไฟล์เปิดไม่ได้'});
       await perform('case.resolve',{caseId,resolution:'resend',reason:'ส่งไฟล์เดิมอีกครั้ง'},'admin');
-      assert.equal((await perform('order.send',{orderId:ordered.orderId},'admin')).status,'sent');
+      assert.equal((await perform('order.send',{orderId:ordered.orderId},'seller')).status,'sent');
       assert.deepEqual((await query("select id from voucher_units where order_id=$1",[ordered.orderId])).rows.map((r:any)=>r.id),[deliveredUnit[0].id]);
       const resent=(await adminDeliveryHistory({q:ordered.orderId})).items;
       assert.equal(resent.length,2);assert.equal(resent[0].resend,true);

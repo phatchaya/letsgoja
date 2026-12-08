@@ -17,7 +17,7 @@ export async function PUT(request:Request,{params}:{params:Promise<{orderId:stri
         from orders o join stores s on s.id=o.store_id
         left join lateral(select * from deliveries where order_id=o.id order by created_at desc,id desc limit 1)d on true
         where o.id=$1 for update of o`,[orderId])).rows[0];
-      if(!row||row.owner_id!==user.id&&user.role!=='admin')throw new AppError('ไม่พบคำสั่งซื้อ',404);
+      if(!row||row.owner_id!==user.id)throw new AppError('ไม่พบคำสั่งซื้อ',404);
       if(row.type!=='paper'||row.status!=='sent'||!row.delivery_id)throw new AppError('ออเดอร์ยังไม่พร้อมแนบหลักฐาน',409);
       if(row.proof_image_key)throw new AppError('ออเดอร์นี้มีรูปหลักฐานแล้ว',409);
       const key='shipment-proofs/'+orderId+'/'+randomUUID();

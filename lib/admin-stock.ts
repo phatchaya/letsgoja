@@ -16,28 +16,32 @@ function serial(sealed:string|null,unitId:string){
 }
 const like=(q:string)=>'%'+q.replace(/[\\%_]/g,m=>'\\'+m)+'%';
 
-export type StockFilter={no?:string|null;q?:string|null;status?:string|null};
+export type StockFilter={no?:string|null;q?:string|null;status?:string|null;storeId?:string|null};
 
 export async function adminVoucherStock(filter:StockFilter){
-  const no=text(filter.no??null,'เลข No.',200),q=text(filter.q??null,'คำค้น',100),status=text(filter.status??null,'สถานะ',20);
+  const no=text(filter.no??null,'เลข No.',200),q=text(filter.q??null,'คำค้น',100),status=text(filter.status??null,'สถานะ',20),storeId=text(filter.storeId??null,'เอเจนซี่',100);
   if(status&&!(stockStatuses as readonly string[]).includes(status))throw new AppError('สถานะไม่ถูกต้อง');
   const fingerprint=no?serialFingerprint(no):null;
   const rows=await query(`select u.id,u.status,u.private_serial,u.reviewed_at,u.order_id,u.document_key is not null has_file,
-      o.id offer_id,o.room,o.type,to_char(o.expires,'YYYY-MM-DD') expires,h.data->>'name' hotel,
+      o.id offer_id,o.store_id,s.name store_name,o.room,o.type,o.price,o.private_cost,o.status offer_status,
+      to_char(o.expires,'YYYY-MM-DD') expires,h.data->>'name' hotel,
       r.status order_status,b.name buyer_name,b.email buyer_email,
       (select max(d.created_at) from deliveries d where d.order_id=u.order_id) delivered_at
-    from voucher_units u join offers o on o.id=u.offer_id left join hotels h on h.id=o.hotel_id
+    from voucher_units u join offers o on o.id=u.offer_id join stores s on s.id=o.store_id left join hotels h on h.id=o.hotel_id
     left join orders r on r.id=u.order_id left join users b on b.id=r.buyer_id
     where ($1::text is null or u.private_serial_hash=$1)
       and (($2::text='' and u.status<>'void') or u.status=$2)
       and ($3::text='' or h.data->>'name' ilike $4 or o.room ilike $4 or o.id ilike $4
-        or coalesce(u.order_id,'') ilike $4 or coalesce(b.email,'') ilike $4)
-    order by o.expires,o.id,u.id limit 200`,[fingerprint,status,q,like(q)]);
+        or coalesce(u.order_id,'') ilike $4 or coalesce(b.email,'') ilike $4 or s.name ilike $4)
+      and ($5::text='' or o.store_id=$5)
+    order by s.name,h.data->>'name',o.room,o.expires,o.id,u.id limit 200`,[fingerprint,status,q,like(q),storeId]);
   const summary=await query(`select status,count(*)::int n from voucher_units where status<>'void' group by status order by status`);
   return {
     summary:Object.fromEntries(summary.rows.map(r=>[r.status,r.n])),
     items:rows.rows.map(r=>({id:r.id,number:serial(r.private_serial,r.id),status:r.status,hasFile:r.has_file,reviewed:Boolean(r.reviewed_at),
-      offerId:r.offer_id,hotel:r.hotel??'',room:r.room,type:r.type,expires:r.expires,orderId:r.order_id,orderStatus:r.order_status,
+      offerId:r.offer_id,storeId:r.store_id,storeName:r.store_name??'',hotel:r.hotel??'',room:r.room,type:r.type,
+      price:Number(r.price??0),cost:r.private_cost==null?null:Number(r.private_cost),offerStatus:r.offer_status,
+      expires:r.expires,orderId:r.order_id,orderStatus:r.order_status,
       buyerName:r.buyer_name,buyerEmail:r.buyer_email,deliveredAt:r.delivered_at})),
   };
 }
