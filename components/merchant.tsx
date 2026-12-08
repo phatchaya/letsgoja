@@ -24,7 +24,7 @@ function StoreForm({ state, mutate }: {
 }
 finally {
     setBusy(false);
-} }}><h2>{store ? 'โปรไฟล์และข้อมูลร้าน' : 'ยื่นขอเปิดร้าน'}</h2>{store ? <Badge status={store.status}/> : null}<div className="form-grid"><Field label="ชื่อร้านสาธารณะ"><input name="name" defaultValue={store?.name} maxLength={80} required/></Field><Field label="ประเภทพาร์ตเนอร์"><select name="type" defaultValue="agency"><option value="agency">เอเจนซี่</option></select></Field></div><Field label="แนะนำร้าน"><textarea name="bio" rows={3} defaultValue={store?.bio} maxLength={1500} required/></Field><div className="form-grid"><Field label="ลิงก์ช่องทางรีวิว"><input name="reviewUrl" type="url" defaultValue={store?.reviewUrl} placeholder="https://…" maxLength={500}/></Field><Field label="ชื่อผู้สร้างรีวิว (เครดิตสาธารณะ)"><input name="reviewOwner" defaultValue={store?.reviewOwner || state.me?.name} maxLength={100} required/></Field><Field label="ผู้ประสานงานภายใน (เฉพาะร้านและแอดมิน)"><input name="coordinator" defaultValue={store?.coordinator} maxLength={200}/></Field><Field label="แหล่งที่มาวอยเชอร์ (เฉพาะร้านและแอดมิน)"><input name="source" defaultValue={store?.source} maxLength={1000} required/></Field></div><button className="blue-button" disabled={busy}>{busy ? 'กำลังบันทึก…' : store?.status === 'approved' ? 'บันทึกโปรไฟล์ร้าน' : 'ส่งข้อมูลร้านให้แอดมินตรวจสอบ'}</button></form>; }
+} }}><h2>{store ? 'โปรไฟล์และข้อมูลร้าน' : 'ยื่นขอเปิดร้าน'}</h2>{store ? <Badge status={store.status}/> : null}<input type="hidden" name="reviewOwner" value={store?.reviewOwner || state.me?.name || ''}/><input type="hidden" name="source" value={store?.source || ''}/><div className="form-grid"><Field label="ชื่อร้านสาธารณะ"><input name="name" defaultValue={store?.name} maxLength={80} required/></Field><Field label="ประเภทพาร์ตเนอร์"><select name="type" defaultValue="agency"><option value="agency">เอเจนซี่</option></select></Field></div><Field label="แนะนำร้าน"><textarea name="bio" rows={3} defaultValue={store?.bio} maxLength={1500} required/></Field><div className="form-grid"><Field label="ลิงก์ช่องทางรีวิว"><input name="reviewUrl" type="url" defaultValue={store?.reviewUrl} placeholder="https://…" maxLength={500}/></Field><Field label="ผู้ประสานงานภายใน (เฉพาะร้านและแอดมิน)"><input name="coordinator" defaultValue={store?.coordinator} maxLength={200}/></Field></div><button className="blue-button" disabled={busy}>{busy ? 'กำลังบันทึก…' : store?.status === 'approved' ? 'บันทึกโปรไฟล์ร้าน' : 'ส่งข้อมูลร้านให้แอดมินตรวจสอบ'}</button></form>; }
 type Draft = {
     hotelId: string;
     room: string;
@@ -111,7 +111,6 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
         setVoucherFiles(files);
         setVoucherError('');
     }
-    const [pricing, setPricing] = useState<Record<string, any> | null>(null);
     function set<K extends keyof Draft>(name: K, value: Draft[K]) {
         setDirty(true);
         setDraft(d => ({ ...d, [name]: value }));
@@ -125,21 +124,6 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
     }
     const hotel = state.hotels.find(h => h.id === draft.hotelId);
     const fee = Math.round(draft.price * 100 * (state.settings.feeBps) / 10000);
-    useEffect(() => {
-        setPricing(null);
-        if (!draft.hotelId || !draft.room || !draft.nights || !draft.guests || !draft.expires ||
-            draft.breakfast === '' || draft.weekend === '') return;
-        const controller = new AbortController();
-        const timer = setTimeout(() => {
-            const q = new URLSearchParams({
-                hotelId: draft.hotelId, room: draft.room, nights: String(draft.nights), guests: String(draft.guests),
-                breakfast: String(draft.breakfast), weekend: String(draft.weekend), expires: draft.expires,
-            });
-            fetch('/api/pricing?' + q, { signal: controller.signal }).then(r => r.json())
-                .then(data => { if (!controller.signal.aborted) setPricing(data.result || data); }).catch(() => {});
-        }, 200);
-        return () => { clearTimeout(timer); controller.abort(); };
-    }, [draft.hotelId, draft.room, draft.nights, draft.guests, draft.breakfast, draft.weekend, draft.expires]);
     useEffect(() => {
         if (!dirty) return;
         const warn = (event: BeforeUnloadEvent) => {event.preventDefault();event.returnValue='';};
@@ -207,14 +191,8 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
             <Field label="ค่าใช้จ่ายสำหรับเด็ก (บาท)">{input('childSurcharge','number',{min:0,step:'0.01'})}</Field>
         </div>
         <Field label="สิ่งที่รวมในวอยเชอร์">{input('inclusions','text',{maxLength:2000})}</Field>
-        <Field label="เงื่อนไขการยกเลิก">{input('cancellationTerms','text',{maxLength:2000})}</Field><Field label="เงื่อนไขประกาศ"><textarea required rows={4} value={draft.terms} onChange={e => set('terms', e.target.value)} maxLength={3000}/></Field><Field label="รีวิวหรือคำแนะนำ"><textarea required rows={4} value={draft.review} onChange={e => set('review', e.target.value)} maxLength={3000}/></Field><Field label="เครดิตเจ้าของรีวิว">{input('reviewOwner', 'text', { required: true, maxLength: 100 })}</Field><Field label="แหล่งที่มาวอยเชอร์ (เฉพาะร้านและแอดมิน)">{input('source', 'text', { required: true, maxLength: 1000 })}</Field></section>
-    <section className="panel"><h2>ราคาในตลาดที่เงื่อนไขใกล้กัน</h2>
-        {pricing?.priceReference && <div className="stack">
-            <Amount label="ราคาอ้างอิงจากแอดมิน" value={money(pricing.priceReference.price)}/>
-            <small className="muted">{pricing.priceReference.source} · ตรวจ {new Date(pricing.priceReference.checkedAt).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok'})}</small>
-            {pricing.priceReference.recommendedLow!=null && <Amount label="ช่วงราคาแนะนำ" value={`${money(pricing.priceReference.recommendedLow)} – ${money(pricing.priceReference.recommendedHigh)}`}/>}
-        </div>}<div className="pricing-metrics"><div><small>ราคาที่กำลังตั้งขาย</small><strong>{pricing?.low != null ? `${money(pricing.low)}${pricing.high !== pricing.low ? ' – ' + money(pricing.high) : ''}` : 'ยังไม่มีข้อเสนอ'}</strong><span>{pricing?.offers?.length || 0} ข้อเสนอที่เทียบได้</span></div><div><small>มัธยฐานราคาที่รับสำเร็จ</small><strong>{pricing?.median != null ? money(pricing.median) : 'ข้อมูลยังไม่พอ'}</strong><span>{pricing?.salesCount || 0} ใบ จาก {pricing?.sellerCount || 0} ร้าน · 60 วัน</span></div></div><p className="mock-note">เทียบโรงแรม ห้อง คืน คน อาหารเช้า คืนเสาร์ และช่วงอายุบัตร ต้องมีอย่างน้อย 5 ใบจาก 2 ร้านจึงแสดงมัธยฐาน คำนวณตามวันยืนยันรับเวลาไทย</p>{pricing?.offers?.length ? <details><summary>ดูข้อเสนอที่ใช้เปรียบเทียบ</summary>{pricing.offers.map((o: Offer) => <div className="list-row row" key={o.id}><span>{o.storeName} · {o.room}</span><b>{money(o.price)}</b></div>)}</details> : null}</section>
-    <><section className="panel stack"><h2>รูปภาพรีวิว</h2><p className="muted">เพิ่มรูปรีวิวได้สูงสุด 10 ภาพ รองรับ JPG, PNG หรือ WebP ขนาดไม่เกิน {reviewPhotoLimitMB} MB ต่อภาพ</p><input aria-label="เลือกรูปภาพรีวิว" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ''; if (savedPhotos.length + newPhotos.length + files.length > 10) { setPhotoError('เพิ่มรูปได้สูงสุด 10 ภาพ'); return; } if (files.some(f => !['image/jpeg','image/png','image/webp'].includes(f.type) || f.size > reviewPhotoLimitBytes)) { setPhotoError(`กรุณาเลือก JPG, PNG หรือ WebP ขนาดไม่เกิน ${reviewPhotoLimitMB} MB`); return; } setPhotoError(''); setDirty(true); setNewPhotos(prev => [...prev, ...files]); }} />{photoError && <p className="error" role="alert">{photoError}</p>}<div className="review-photo-grid">{savedPhotos.map((key, i) => <div key={key}><img src={'/api/review-photos/' + key} alt={`รูปรีวิว ${i + 1}`} /><button type="button" className="secondary button" onClick={() => {setDirty(true);setSavedPhotos(prev => prev.filter(x => x !== key));}}>ลบรูป</button></div>)}{newPhotos.map((file, i) => <PhotoPreview key={i} file={file} onRemove={() => setNewPhotos(prev => prev.filter((_, n) => n !== i))} />)}</div></section>    <section className="panel stack" aria-labelledby="voucher-files-title">
+        <Field label="เงื่อนไขการยกเลิก">{input('cancellationTerms','text',{maxLength:2000})}</Field><Field label="เงื่อนไขประกาศ"><textarea required rows={4} value={draft.terms} onChange={e => set('terms', e.target.value)} maxLength={3000}/></Field><Field label="รีวิวหรือคำแนะนำ"><textarea required rows={4} value={draft.review} onChange={e => set('review', e.target.value)} maxLength={3000}/></Field></section>
+        <><section className="panel stack"><h2>รูปภาพรีวิว</h2><p className="muted">เพิ่มรูปรีวิวได้สูงสุด 10 ภาพ รองรับ JPG, PNG หรือ WebP ขนาดไม่เกิน {reviewPhotoLimitMB} MB ต่อภาพ</p><input aria-label="เลือกรูปภาพรีวิว" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => { const files = Array.from(e.target.files || []); e.target.value = ''; if (savedPhotos.length + newPhotos.length + files.length > 10) { setPhotoError('เพิ่มรูปได้สูงสุด 10 ภาพ'); return; } if (files.some(f => !['image/jpeg','image/png','image/webp'].includes(f.type) || f.size > reviewPhotoLimitBytes)) { setPhotoError(`กรุณาเลือก JPG, PNG หรือ WebP ขนาดไม่เกิน ${reviewPhotoLimitMB} MB`); return; } setPhotoError(''); setDirty(true); setNewPhotos(prev => [...prev, ...files]); }} />{photoError && <p className="error" role="alert">{photoError}</p>}<div className="review-photo-grid">{savedPhotos.map((key, i) => <div key={key}><img src={'/api/review-photos/' + key} alt={`รูปรีวิว ${i + 1}`} /><button type="button" className="secondary button" onClick={() => {setDirty(true);setSavedPhotos(prev => prev.filter(x => x !== key));}}>ลบรูป</button></div>)}{newPhotos.map((file, i) => <PhotoPreview key={i} file={file} onRemove={() => setNewPhotos(prev => prev.filter((_, n) => n !== i))} />)}</div></section>    <section className="panel stack" aria-labelledby="voucher-files-title">
         <h2 id="voucher-files-title">ไฟล์วอยเชอร์จริง</h2>
         <p id="voucher-files-hint" className="muted">แนบไฟล์แยกใบละ 1 ไฟล์ ภาพ JPG, PNG หรือ WebP ไม่เกิน {voucherImageLimitMB} MB ต่อภาพ และ PDF ไม่เกิน {voucherPdfLimitMB} MB ต่อไฟล์ ไฟล์สำหรับตรวจสอบและส่งมอบผ่านคำสั่งซื้อ</p>
         {initial && storedVoucherCount > 0 ? <VoucherFileDownloads offerId={initial.id} count={storedVoucherCount}/> : null}
@@ -280,7 +258,7 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
         <button className="blue-button" disabled={busy}>ตรวจตัวอย่างประกาศ</button>
     </div></aside></form>{preview ? <div className="preview-overlay" role="dialog" aria-modal="true" aria-labelledby="preview-title"><div className="preview panel"><div className="row"><h2 id="preview-title">ตรวจตัวอย่างก่อนส่ง</h2><button aria-label="ปิดตัวอย่าง" className="secondary button" disabled={busy} onClick={() => setPreview(false)}><Icon name="close"/></button></div><Product hotel={hotel} offer={offer}/><div className="tagrow"><span>{draft.quantity} ใบ</span><span>{draft.breakfast ? 'รวมอาหารเช้า' : 'ไม่รวมอาหารเช้า'}</span></div><h3>{money(offer.price)} / ใบ</h3>{draft.type==='paper'&&<p>ค่าจัดส่ง {money(Math.round(draft.shippingFee*100))} {draft.shippingFeeType==='per-item'?'ต่อใบ':'ต่อคำสั่งซื้อ'}</p>}<p>ผู้ขาย {store?.name} · หมดอายุ {draft.expires}</p><VoucherDetailsRows offer={{...draft,weekendSurcharge:draft.weekendSurcharge*100,extraBedCharge:draft.extraBedCharge*100,childSurcharge:draft.childSurcharge*100}} />
     <p><b>การจองล่วงหน้า</b> {draft.bookingNotice}</p><p><b>การโอนสิทธิ์</b> {draft.transfer}</p>
-    <p>{draft.terms}</p><p>{draft.review}</p><p className="muted">เจ้าของรีวิว {draft.reviewOwner}</p><div className="actions"><button className="secondary button" disabled={busy} onClick={() => setPreview(false)}>กลับไปแก้ไข</button><button className="blue-button" disabled={busy} onClick={async () => { setBusy(true); try {
+    <p>{draft.terms}</p><p>{draft.review}</p><div className="actions"><button className="secondary button" disabled={busy} onClick={() => setPreview(false)}>กลับไปแก้ไข</button><button className="blue-button" disabled={busy} onClick={async () => { setBusy(true); try {
     if (voucherFiles.length && (voucherFiles.some(file=>!voucherSerials.get(file)?.trim()) || new Set(voucherFiles.map(file=>voucherSerials.get(file)?.trim().toUpperCase())).size!==voucherFiles.length)) {
         setVoucherError('กรุณาระบุเลข No. วอยเชอร์จริงให้ครบและไม่ซ้ำกันทุกใบ');
         setPreview(false);
