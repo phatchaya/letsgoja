@@ -101,7 +101,7 @@ export function VoucherList({ state }: {
 }) { if (!state.me)
     return <div className="shell inner"><AuthNeeded path="/me/vouchers"/></div>; const orders = state.orders.filter(o => o.buyerId === state.me?.id).slice().sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()); return <div className="shell inner"><Head title="วอยเชอร์ของฉัน" body="ติดตามการส่งมอบ เปิดดูบัตร และยืนยันรับวอยเชอร์ของคุณ">{state.config?.appEnv==='production'?null:<Demo />}</Head>{orders.length ? <div className="order-grid">{orders.map(o => <OrderCard key={o.id} order={o} state={state}/>)}</div> : <Empty title="ยังไม่มีคำสั่งซื้อ" body="เลือกโรงแรมและข้อเสนอที่ชอบ แล้วติดตามวอยเชอร์ของคุณได้ที่นี่"/>}</div>; }
 type DispatchItem={id:string;offerId:string;number:string;batch:string;status:string;preview:string};
-function AdminVoucherDispatch({order,csrf}:{order:Order;csrf:string|null}){
+export function AdminVoucherDispatch({order,csrf}:{order:Order;csrf:string|null}){
     const [items,setItems]=useState<DispatchItem[]>([]),[assigned,setAssigned]=useState<DispatchItem[]>([]);
     const [selected,setSelected]=useState<string[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
     const [lots,setLots]=useState<{offer_id:string;quantity:number}[]>([]);

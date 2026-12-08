@@ -1,22 +1,363 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
-import { AppState, Mutate, Offer, Field, Head, Badge, Demo, Product, Amount, Empty, AuthNeeded, money, storeTypeText, Icon } from './ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Mutate, Offer, Field, Head, Badge, Demo, Product, Amount, Empty, AuthNeeded, money, Icon } from './ui';
+import { BrandHome } from './brand';
 import { VoucherDetailsRows } from './voucher-details';
 import { VoucherFileDownloads, uploadVoucherFiles } from './voucher-files';
 import { voucherFileLimitMB, voucherFileTypes, voucherImageLimitMB, voucherPdfLimitMB } from '../lib/voucher-file-format';
 import { reviewPhotoLimitMB, reviewPhotoLimitBytes } from '../lib/review-photo';
 import { stayDayLabels, voucherStayDays, type VoucherStayDay } from '../lib/voucher-details';
-import { DeliveryForm, OrderCard } from './transactions';
-import { SellerListings } from './seller-listings';
 import { parseVoucherSerialFile } from '../lib/voucher-serial-import';
-export function Merchant({ state, mutate }: {
-    state: AppState;
-    mutate: Mutate;
-}) { const [tab, setTab] = useState('orders'), [edit, setEdit] = useState<Offer | null | undefined>(undefined), [template, setTemplate] = useState<Offer | null>(null), [copyTerms, setCopyTerms] = useState(false); if (state.me && !state.stores.some(s=>s.ownerId===state.me?.id&&s.type==='agency'&&s.status==='approved'))
-    return <div className="shell inner"><Empty title="ศูนย์พาร์ตเนอร์" body="เข้าถึงได้เฉพาะเอเจนซี่ที่แอดมินอนุญาต" href="/hotels" label="กลับหน้าโรงแรม"/></div>; if (!state.me)
-    return <div className="shell inner"><AuthNeeded path="/merchant"/></div>; const store = state.stores.find(s => s.ownerId === state.me?.id); const orders = state.orders.filter(o => o.storeId === store?.id), offers = state.offers.filter(o => o.storeId === store?.id), held = orders.filter(o => ['paid', 'sent', 'disputed'].includes(o.status)).reduce((n, o) => n + o.total, 0), released = orders.filter(o => o.status === 'received').reduce((n, o) => n + o.net, 0); return <div className="shell inner"><Head title="ศูนย์พาร์ตเนอร์" body={store ? `${store.name} · ${storeTypeText(store.type)}` : 'สำหรับเอเจนซี่ที่ได้รับอนุญาต'}>{store?.status === 'approved' ? <button className="blue-button" onClick={() => { setEdit(null); setTemplate(null); setCopyTerms(false); setTab('editor'); }}><Icon name="plus" size={18}/> ตั้งราคาและลงขาย</button> : null}</Head>{!store || store.status !== 'approved' ? <><p className="notice">{!store ? 'เปิดร้านครีเอเตอร์ โรงแรม หรือเอเจนซี่ บัญชีนี้ยังใช้ซื้อวอยเชอร์ได้ตามปกติ' : store.status === 'pending' ? 'ส่งข้อมูลแล้ว กำลังรอแอดมินตรวจสอบร้าน' : `กรุณาแก้ไขข้อมูลร้าน: ${store.reason || 'ตรวจข้อมูลให้ครบแล้วส่งอีกครั้ง'}`}</p><StoreForm state={state} mutate={mutate}/></> : <><div className="metrics"><div className="metric"><Icon name="bag"/><div><small>ออเดอร์รอจัดส่ง</small><strong>{orders.filter(o => o.status === 'paid').length} รายการ</strong></div></div><div className="metric"><Icon name="shield"/><div><small>ยอดขายจำลองที่พักในระบบ</small><strong>{money(held)}</strong></div></div><div className="metric"><Icon name="wallet"/><div><small>รับสุทธิจำลองแล้ว</small><strong>{money(released)}</strong></div></div></div>{state.notifications?.length ? <div className="notice notification-box"><Icon name="bell"/><div><b>การแจ้งเตือนร้าน</b>{state.notifications.slice(0,4).map(n => <p key={n.id}>{n.orderId ? <Link href={'/orders/' + n.orderId}>{n.message || n.title || `มีการอัปเดตคำสั่งซื้อ ${n.orderId}`}</Link> : n.message || n.title}</p>)}</div></div> : null}<div className="tabs dashboard-tabs">{[['orders', `คำสั่งซื้อ (${orders.length})`], ['listings', `ประกาศ (${offers.length})`], ['store', 'โปรไฟล์พาร์ตเนอร์']].map(([key, label]) => <button key={key} onClick={() => setTab(key)} className={tab === key ? 'active' : ''}>{label}</button>)}</div>{tab === 'editor' ? <OfferEditor key={edit?.id || (template?.id + (copyTerms ? ':copy' : ':new')) || 'new'} initial={edit || undefined} template={template || undefined} copyTerms={copyTerms} state={state} mutate={mutate} onDone={() => { setEdit(undefined); setTemplate(null); setTab('listings'); }}/> : tab === 'store' ? <StoreForm state={state} mutate={mutate}/> : tab === 'listings' ? <SellerListings offers={offers} hotels={state.hotels} mutate={mutate} canChangePrice={state.settings.allowSellerPriceUpdates}
-      onEdit={offer=>{setEdit(offer);setTemplate(null);setTab('editor');}} onNewBatch={offer=>{setEdit(null);setTemplate(offer);setCopyTerms(false);setTab('editor');}} onCopyBatch={offer=>{setEdit(null);setTemplate(offer);setCopyTerms(true);setTab('editor');}}/> : orders.length ? <div className="order-grid">{orders.map(o => <div key={o.id} className="stack"><OrderCard state={state} order={o}/>{o.status === 'paid' && o.allocationMode !== 'manual' ? <section className="panel"><DeliveryForm order={o} mutate={mutate}/></section> : null}</div>)}</div> : <Empty title="ยังไม่มีคำสั่งซื้อสำหรับร้าน" body="ออเดอร์ที่ชำระแล้วจะแสดงพร้อมแจ้งเตือนให้คุณจัดส่ง"/>}</>}</div>; }
+import { PartnerDashboard } from './partner-dashboard';
+import { PartnerVouchers } from './partner-vouchers';
+import { PartnerStock, StockDrawer, type StockDrawerMode } from './partner-stock';
+import { PartnerOrders } from './partner-orders';
+import { PartnerRevenue } from './partner-revenue';
+import type { PartnerLedgerEntry, PartnerSection, PartnerUnit } from './partner-helpers';
+
+const navItems: { key: PartnerSection; label: string; icon: string }[] = [
+  { key: 'dashboard', label: 'แดชบอร์ด', icon: 'home' },
+  { key: 'orders', label: 'คำสั่งซื้อ', icon: 'fileText' },
+  { key: 'vouchers', label: 'วอยเชอร์ที่ลงขาย', icon: 'ticket' },
+  { key: 'stock', label: 'สต็อกและคลัง', icon: 'layers' },
+  { key: 'revenue', label: 'รายได้', icon: 'chart' },
+  { key: 'profile', label: 'โปรไฟล์พาร์ตเนอร์', icon: 'user' },
+];
+
+export function Merchant({ state, mutate, onLogout }: {
+  state: AppState;
+  mutate: Mutate;
+  onLogout?: () => Promise<void>;
+}) {
+  const [section, setSection] = useState<PartnerSection>('dashboard');
+  const [sectionFilter, setSectionFilter] = useState<string>('');
+  const [editing, setEditing] = useState(false);
+  const [edit, setEdit] = useState<Offer | null | undefined>(undefined);
+  const [template, setTemplate] = useState<Offer | null>(null);
+  const [copyTerms, setCopyTerms] = useState(false);
+
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<StockDrawerMode>('replenish');
+  const [drawerLot, setDrawerLot] = useState<Offer | undefined>(undefined);
+
+  const [units, setUnits] = useState<PartnerUnit[]>([]);
+  const [ledger, setLedger] = useState<PartnerLedgerEntry[]>([]);
+  const [stockLoading, setStockLoading] = useState(false);
+
+  const store = state.stores.find(s => s.ownerId === state.me?.id);
+  const isApprovedAgency = Boolean(store && store.type === 'agency' && store.status === 'approved');
+
+  const loadPartnerStock = useCallback(async () => {
+    if (!isApprovedAgency) return;
+    setStockLoading(true);
+    try {
+      const response = await fetch('/api/partner/stock', { cache: 'no-store' });
+      if (!response.ok) return;
+      const data = await response.json();
+      setUnits(data.units ?? []);
+      setLedger(data.ledger ?? []);
+    } finally {
+      setStockLoading(false);
+    }
+  }, [isApprovedAgency]);
+
+  useEffect(() => {
+    void loadPartnerStock();
+  }, [loadPartnerStock, state.offers.length, state.orders.length]);
+
+  if (!state.me) {
+    return <div className="shell inner"><AuthNeeded path="/merchant" /></div>;
+  }
+  if (!isApprovedAgency || !store) {
+    return (
+      <div className="shell inner">
+        <Empty title="ศูนย์พาร์ตเนอร์" body="เข้าถึงได้เฉพาะเอเจนซี่ที่แอดมินอนุญาต" href="/hotels" label="กลับหน้าโรงแรม" />
+      </div>
+    );
+  }
+
+  const orders = state.orders.filter(o => o.storeId === store.id);
+  const offers = state.offers.filter(o => o.storeId === store.id);
+  const paidPendingCount = orders.filter(o => o.status === 'paid').length;
+
+  function navigate(target: PartnerSection, filter = '') {
+    setSection(target);
+    setSectionFilter(filter);
+    setEditing(false);
+    setMobileMenu(false);
+  }
+
+  function openNewOffer() {
+    setEdit(null);
+    setTemplate(null);
+    setCopyTerms(false);
+    setEditing(true);
+    setMobileMenu(false);
+  }
+
+  function openEditOffer(offer: Offer) {
+    setEdit(offer);
+    setTemplate(null);
+    setCopyTerms(false);
+    setEditing(true);
+  }
+
+  function openCopyOffer(offer: Offer) {
+    setEdit(null);
+    setTemplate(offer);
+    setCopyTerms(true);
+    setEditing(true);
+  }
+
+  function openNewLotOffer(offer: Offer) {
+    setEdit(null);
+    setTemplate(offer);
+    setCopyTerms(false);
+    setEditing(true);
+  }
+
+  function openStockDrawer(offer?: Offer, mode: StockDrawerMode = 'replenish') {
+    setDrawerLot(offer || offers.find(o => !['archived', 'suspended', 'draft'].includes(o.status)));
+    setDrawerMode(mode);
+    setDrawerOpen(true);
+  }
+
+  return (
+    <div className="partner-app">
+      <header className="partner-topbar">
+        <div className="partner-topbar-left">
+          <button type="button" className="partner-icon-btn partner-mobile-only" aria-label="เปิดเมนูพาร์ตเนอร์" onClick={() => setMobileMenu(true)}>
+            <Icon name="menu" size={20} />
+          </button>
+          <BrandHome />
+          <span className="partner-topbar-divider" aria-hidden="true" />
+          <span className="partner-topbar-title">ศูนย์พาร์ตเนอร์</span>
+        </div>
+
+        <div className="partner-topbar-right">
+          <div className="partner-popover-wrap">
+            <button
+              type="button"
+              className="partner-icon-btn"
+              aria-label="การแจ้งเตือน"
+              onClick={() => { setNotifOpen(o => !o); setProfileOpen(false); }}
+            >
+              <Icon name="bell" size={19} />
+              {(state.notifications?.length || paidPendingCount) > 0 && (
+                <span className="partner-badge-dot">{Math.min(99, state.notifications?.length || paidPendingCount)}</span>
+              )}
+            </button>
+            {notifOpen && (
+              <div className="partner-popover" role="dialog" aria-label="การแจ้งเตือนล่าสุด">
+                <div className="row"><b>การแจ้งเตือน</b><button type="button" className="text-link" onClick={() => setNotifOpen(false)}>ปิด</button></div>
+                {state.notifications?.length ? state.notifications.slice(0, 5).map(n => (
+                  n.orderId ? (
+                    <Link key={n.id} href={`/orders/${n.orderId}`} className="partner-popover-item" onClick={() => setNotifOpen(false)}>
+                      {n.message || n.title || `อัปเดตออเดอร์ ${n.orderId}`}
+                    </Link>
+                  ) : (
+                    <button key={n.id} type="button" className="partner-popover-item" onClick={() => { setNotifOpen(false); navigate('vouchers'); }}>
+                      {n.message || n.title}
+                    </button>
+                  )
+                )) : <p className="muted">ยังไม่มีการแจ้งเตือน</p>}
+              </div>
+            )}
+          </div>
+
+          <button type="button" className="partner-help-btn" onClick={() => { setHelpOpen(true); setNotifOpen(false); setProfileOpen(false); }}>
+            <Icon name="help" size={18} />
+            <span>ช่วยเหลือ</span>
+          </button>
+
+          <div className="partner-popover-wrap">
+            <button
+              type="button"
+              className="partner-account-btn"
+              onClick={() => { setProfileOpen(o => !o); setNotifOpen(false); }}
+            >
+              <span className="partner-avatar-sm"><Icon name="user" size={15} /></span>
+              <span>{store.name}</span>
+              <Icon name="chevron" size={14} />
+            </button>
+            {profileOpen && (
+              <div className="partner-popover" role="menu">
+                <button type="button" className="partner-popover-item" onClick={() => { setProfileOpen(false); navigate('profile'); }}>
+                  โปรไฟล์พาร์ตเนอร์
+                </button>
+                <Link href="/hotels" className="partner-popover-item" onClick={() => setProfileOpen(false)}>
+                  ดูหน้าร้านผู้ซื้อ
+                </Link>
+                {onLogout && (
+                  <button type="button" className="partner-popover-item danger-text" onClick={() => { setProfileOpen(false); void onLogout(); }}>
+                    ออกจากระบบ
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <div className="partner-body">
+        {mobileMenu && <div className="partner-sidebar-backdrop" onClick={() => setMobileMenu(false)} />}
+        <aside className={`partner-sidebar ${mobileMenu ? 'open' : ''}`} aria-label="เมนูศูนย์พาร์ตเนอร์">
+          <div className="partner-sidebar-head partner-mobile-only">
+            <b>{store.name}</b>
+            <button type="button" className="partner-icon-btn" aria-label="ปิดเมนู" onClick={() => setMobileMenu(false)}>
+              <Icon name="close" size={18} />
+            </button>
+          </div>
+          <nav className="partner-nav">
+            {navItems.map(item => {
+              const active = !editing && section === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`partner-nav-item ${active ? 'active' : ''}`}
+                  onClick={() => navigate(item.key)}
+                >
+                  <Icon name={item.icon} size={19} />
+                  <span>{item.label}</span>
+                  {item.key === 'orders' && paidPendingCount > 0 && (
+                    <span className="partner-nav-count">{paidPendingCount}</span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        <main id="content" tabIndex={-1} className="partner-main">
+          {editing ? (
+            <div className="partner-stack">
+              <div>
+                <button type="button" className="secondary button" onClick={() => setEditing(false)}>
+                  ← กลับไปรายการวอยเชอร์
+                </button>
+              </div>
+              <OfferEditor
+                key={edit?.id || (template ? `${template.id}:${copyTerms ? 'copy' : 'new'}` : 'new')}
+                initial={edit || undefined}
+                template={template || undefined}
+                copyTerms={copyTerms}
+                state={state}
+                mutate={mutate}
+                onDone={() => {
+                  setEditing(false);
+                  setEdit(undefined);
+                  setTemplate(null);
+                  setSection('vouchers');
+                  void loadPartnerStock();
+                }}
+              />
+            </div>
+          ) : section === 'dashboard' ? (
+            <PartnerDashboard
+              state={state}
+              offers={offers}
+              orders={orders}
+              onNavigate={navigate}
+              onCreateOffer={openNewOffer}
+              onOpenStockDrawer={offer => openStockDrawer(offer, 'replenish')}
+            />
+          ) : section === 'orders' ? (
+            <PartnerOrders
+              key={`orders-${sectionFilter}`}
+              state={state}
+              orders={orders}
+              units={units}
+              mutate={mutate}
+              initialFilter={sectionFilter || 'all'}
+            />
+          ) : section === 'vouchers' ? (
+            <PartnerVouchers
+              key={`vouchers-${sectionFilter}`}
+              offers={offers}
+              hotels={state.hotels}
+              mutate={mutate}
+              canChangePrice={state.settings.allowSellerPriceUpdates}
+              initialFilter={sectionFilter || 'all'}
+              onCreateOffer={openNewOffer}
+              onAddStock={offer => openStockDrawer(offer, 'replenish')}
+              onEditOffer={openEditOffer}
+              onCopyOffer={openCopyOffer}
+            />
+          ) : section === 'stock' ? (
+            <PartnerStock
+              state={state}
+              offers={offers}
+              units={units}
+              loading={stockLoading}
+              selectedOfferId={sectionFilter || undefined}
+              onOpenDrawer={(offer, mode) => openStockDrawer(offer, mode)}
+              onCopyLot={openCopyOffer}
+              onNewLot={openNewLotOffer}
+              onBackToVouchers={() => navigate('vouchers')}
+            />
+          ) : section === 'revenue' ? (
+            <PartnerRevenue
+              state={state}
+              offers={offers}
+              orders={orders}
+              ledger={ledger}
+            />
+          ) : (
+            <div className="partner-stack">
+              <div className="partner-page-head">
+                <div>
+                  <h1>โปรไฟล์พาร์ตเนอร์</h1>
+                  <p>ข้อมูลเอเจนซี่และรายละเอียดผู้ประสานงานภายใน</p>
+                </div>
+              </div>
+              <StoreForm state={state} mutate={mutate} />
+            </div>
+          )}
+        </main>
+      </div>
+
+      <StockDrawer
+        open={drawerOpen}
+        mode={drawerMode}
+        lot={drawerLot}
+        offers={offers}
+        state={state}
+        mutate={mutate}
+        onClose={() => setDrawerOpen(false)}
+        onSelectLot={setDrawerLot}
+        onModeChange={setDrawerMode}
+        onLaunchCopy={openCopyOffer}
+        onLaunchNew={openNewLotOffer}
+        onSuccess={() => { void loadPartnerStock(); }}
+      />
+
+      {helpOpen && (
+        <div className="preview-overlay" role="dialog" aria-modal="true" aria-labelledby="partner-help-title" onClick={() => setHelpOpen(false)}>
+          <div className="preview panel partner-stack" onClick={e => e.stopPropagation()}>
+            <div className="row">
+              <h2 id="partner-help-title">คู่มือการใช้งานศูนย์พาร์ตเนอร์</h2>
+              <button type="button" className="secondary button" aria-label="ปิดความช่วยเหลือ" onClick={() => setHelpOpen(false)}>
+                <Icon name="close" />
+              </button>
+            </div>
+            <p>1. <b>ลงขายวอยเชอร์ใหม่:</b> กรอกเงื่อนไข ต้นทุน ราคา และแนบไฟล์วอยเชอร์พร้อมเลข No. จากนั้นส่งให้แอดมินอนุมัติ</p>
+            <p>2. <b>เพิ่มสต็อก:</b> กด "เพิ่มสต็อก" เพื่อเติมล็อตเดิม, คัดลอกจากล็อตเดิม หรือสร้างล็อตใหม่ภายใต้โรงแรมและห้องพักเดิม</p>
+            <p>3. <b>คำสั่งซื้อ:</b> เมื่อแอดมินตรวจยอดโอนแล้ว สถานะจะเปลี่ยนเป็น "ชำระแล้ว · รอร้านส่งมอบ" ให้กดเลือก Voucher No. หรือกรอกเลขพัสดุ</p>
+            <p>4. <b>รายได้:</b> ค่าธรรมเนียมระบบคิดจากกำไรต่อใบ ({state.settings.feeBps / 100}%) และปล่อยยอดสุทธิเมื่อผู้ซื้อกดยืนยันรับ</p>
+            <div className="actions"><button type="button" className="blue-button" onClick={() => setHelpOpen(false)}>เข้าใจแล้ว</button></div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 function StoreForm({ state, mutate }: {
     state: AppState;
     mutate: Mutate;

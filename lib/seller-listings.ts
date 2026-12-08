@@ -32,5 +32,6 @@ export function sellerListingStatus(action: string, status: string) {
   if (action === 'offer.pause' && status === 'approved') return 'paused';
   if (action === 'offer.resume' && ['paused','ready'].includes(status)) return 'approved';
   if (action === 'offer.archive' && ['draft','paused','ready','changes','rejected','approved'].includes(status)) return 'archived';
+  if (action === 'offer.unarchive' && status === 'archived') return 'paused';
   throw new AppError('สถานะประกาศไม่รองรับการดำเนินการนี้', 409);
 }

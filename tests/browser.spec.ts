@@ -121,7 +121,7 @@ test('seller manages and resumes a private draft on mobile', async ({page}) => {
  await page.context().clearCookies();
  await login(page,'seller2@letsgoja.test');
  await page.goto('/merchant');
- await page.getByRole('button',{name:'ตั้งราคาและลงขาย',exact:true}).click();
+ await page.getByRole('button',{name:'ลงขายวอยเชอร์ใหม่',exact:true}).click();
  await expect(page.getByLabel('ค้นหาโรงแรม',{exact:true})).toHaveCount(0);
  await expect(page.getByText('ไม่พบโรงแรมหรือประเภทห้อง',{exact:true})).toHaveCount(0);
  await page.getByLabel('โรงแรม',{exact:true}).fill('A');
@@ -152,7 +152,7 @@ test('agency opens a shop and previews an offer before admin approval', async ({
  const suffix=Date.now(),terms=`เงื่อนไขทดสอบ UI-${suffix} โทรจองล่วงหน้า 7 วัน ขึ้นอยู่กับห้องว่าง`;
  await login(owner,'seller2@letsgoja.test');
  await login(admin,'admin@letsgoja.test');
- await owner.goto('/merchant');await owner.getByRole('button',{name:'ตั้งราคาและลงขาย',exact:true}).click();
+ await owner.goto('/merchant');await owner.getByRole('button',{name:'ลงขายวอยเชอร์ใหม่',exact:true}).click();
  await owner.getByLabel('โรงแรม',{exact:true}).fill('Mö');await owner.getByRole('option',{name:/Mövenpick/}).click();
  await owner.getByLabel('รูมไทป์',{exact:true}).fill('Deluxe Sea View');
  await owner.getByLabel('รวมอาหารเช้า',{exact:true}).selectOption('true');
@@ -216,7 +216,7 @@ test('agency opens a shop and previews an offer before admin approval', async ({
  expect((await owner.request.get(purchaseFile)).status()).toBe(404);
  expect((await owner.request.get(privateSerials)).status()).toBe(404);
  await owner.reload();
- await owner.getByRole('button',{name:/ประกาศ \(/}).click();
+ await owner.getByRole('button',{name:'วอยเชอร์ที่ลงขาย',exact:true}).click();
  await expect(owner.getByRole('table').getByText('เปิดขาย',{exact:true})).toBeVisible();
  await buyerContext.close();await ownerContext.close();await adminContext.close();
 });
