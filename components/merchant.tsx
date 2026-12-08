@@ -578,18 +578,23 @@ export function OfferEditor({ initial, template, copyTerms = false, state, mutat
             }}/>
         <p id="voucher-files-count" aria-live="polite">{validVoucherCount ? `แนบแล้ว ${voucherCount} / ${draft.quantity} ไฟล์` : 'ระบุจำนวนใบทั้งหมดก่อนเลือกไฟล์'}</p>
         {voucherError ? <p className="error" role="alert">{voucherError}</p> : null}
-        {voucherFiles.length ? <div className="stack"><label htmlFor="bulk-voucher-numbers">วางเลข No. หลายรายการ (บรรทัดละ 1 เลข เรียงตามไฟล์ด้านล่าง)</label><textarea id="bulk-voucher-numbers" rows={4} value={bulkSerials} onChange={e=>setBulkSerials(e.target.value)} placeholder="No. ใบที่ 1&#10;No. ใบที่ 2"/><div className="actions"><button type="button" className="secondary button" onClick={()=>assignSerials(bulkSerials.split(/\r?\n/).map(value=>value.trim()).filter(Boolean))}>จับคู่เลขกับไฟล์</button><label>นำเข้า CSV/Excel<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;try{assignSerials(await parseVoucherSerialFile(file));}catch(error){setVoucherError(error instanceof Error?error.message:'อ่านไฟล์เลข No. ไม่สำเร็จ');}}}/></label></div><small className="muted">ตรวจเลขที่แสดงคู่กับชื่อไฟล์แต่ละใบก่อนส่งให้แอดมิน</small></div> : null}
-        {voucherFiles.length ? <ul className="stack">{voucherFiles.map((file, index) => (
-            <li key={`${file.name}-${index}`}>
-                {file.name}{' '}
-                <button type="button" className="text-link" disabled={busy} aria-label={`ลบไฟล์ ${file.name}`}
-                    onClick={() => selectVoucherFiles(voucherFiles.filter((_, i) => i !== index))}>ลบ</button>
-                <label className="stack">เลข No. วอยเชอร์จริงของใบที่ {index+1}
-                    <input type="text" maxLength={200} autoComplete="off" required value={voucherSerials.get(file)||''}
-                        onChange={e=>{const next=new Map(voucherSerials);next.set(file,e.target.value);setVoucherSerials(next);setDirty(true);}}/>
-                </label>
-            </li>
+        {voucherFiles.length ? <ul className="voucher-upload-list">{voucherFiles.map((file, index) => (
+            <VoucherFileRow
+                key={`${file.name}-${index}`}
+                file={file}
+                index={index}
+                value={voucherSerials.get(file) || ''}
+                busy={busy}
+                onChange={nextVal => {
+                    const next = new Map(voucherSerials);
+                    next.set(file, nextVal);
+                    setVoucherSerials(next);
+                    setDirty(true);
+                }}
+                onRemove={() => selectVoucherFiles(voucherFiles.filter((_, i) => i !== index))}
+            />
         ))}</ul> : null}
+        {voucherFiles.length ? <details className="voucher-bulk-details"><summary>วางหลายเลขพร้อมกัน / นำเข้า CSV, Excel (ทางเลือกสำหรับหลายใบ)</summary><div className="stack"><label htmlFor="bulk-voucher-numbers">วางเลข No. หลายรายการ (บรรทัดละ 1 เลข เรียงตามไฟล์ด้านบน)</label><textarea id="bulk-voucher-numbers" rows={4} value={bulkSerials} onChange={e=>setBulkSerials(e.target.value)} placeholder="No. ใบที่ 1&#10;No. ใบที่ 2"/><div className="actions"><button type="button" className="secondary button" onClick={()=>assignSerials(bulkSerials.split(/\r?\n/).map(value=>value.trim()).filter(Boolean))}>จับคู่เลขกับไฟล์</button><label>นำเข้า CSV/Excel<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;try{assignSerials(await parseVoucherSerialFile(file));}catch(error){setVoucherError(error instanceof Error?error.message:'อ่านไฟล์เลข No. ไม่สำเร็จ');}}}/></label></div><small className="muted">ตรวจเลขที่แสดงคู่กับรูปวอยเชอร์แต่ละใบด้านบนก่อนส่งให้แอดมิน</small></div></details> : null}
     </section>
 
         <section className="panel stack">
@@ -657,4 +662,89 @@ function PhotoPreview({ file, onRemove }: { file: File; onRemove: () => void }) 
     const [url, setUrl] = useState('');
     useEffect(() => { const next = URL.createObjectURL(file); setUrl(next); return () => URL.revokeObjectURL(next); }, [file]);
     return <div>{url && <img src={url} alt={file.name} />}<button type="button" className="secondary button" onClick={onRemove}>ลบรูป</button></div>;
+}
+
+function VoucherFileRow({
+    file,
+    index,
+    value,
+    busy,
+    onChange,
+    onRemove,
+}: {
+    file: File;
+    index: number;
+    value: string;
+    busy: boolean;
+    onChange: (value: string) => void;
+    onRemove: () => void;
+}) {
+    const [url, setUrl] = useState('');
+    const [zoom, setZoom] = useState(false);
+    const isImage = file.type.startsWith('image/');
+    const isPdf = file.type === 'application/pdf';
+
+    useEffect(() => {
+        if (!isImage && !isPdf) return;
+        const next = URL.createObjectURL(file);
+        setUrl(next);
+        return () => URL.revokeObjectURL(next);
+    }, [file, isImage, isPdf]);
+
+    return (
+        <li className="voucher-upload-card">
+            <button
+                type="button"
+                className="voucher-upload-thumb"
+                onClick={() => url && setZoom(true)}
+                aria-label={`ดูรูปวอยเชอร์ใบที่ ${index + 1}`}
+            >
+                {isImage && url ? (
+                    <img src={url} alt={file.name} />
+                ) : (
+                    <span className="voucher-upload-pdf">PDF</span>
+                )}
+            </button>
+            <div className="voucher-upload-body">
+                <div className="voucher-upload-head">
+                    <span className="voucher-upload-name" title={file.name}>{file.name}</span>
+                    <button type="button" className="text-link" disabled={busy} aria-label={`ลบไฟล์ ${file.name}`} onClick={onRemove}>ลบ</button>
+                </div>
+                <label className="stack">
+                    เลข No. วอยเชอร์จริงของใบที่ {index + 1}
+                    <input
+                        type="text"
+                        maxLength={200}
+                        autoComplete="off"
+                        required
+                        value={value}
+                        placeholder="กรอกเลข No. ที่ปรากฏบนวอยเชอร์ใบนี้"
+                        onChange={e => onChange(e.target.value)}
+                    />
+                </label>
+            </div>
+            {zoom && url && (
+                <div className="admin-drawer-backdrop" onClick={() => setZoom(false)}>
+                    <div className="admin-preview-modal" onClick={e => e.stopPropagation()} role="dialog" aria-label={`พรีวิว ${file.name}`}>
+                        <div className="admin-drawer-head">
+                            <div>
+                                <h3>วอยเชอร์ใบที่ {index + 1}</h3>
+                                <small className="admin-muted">{file.name}</small>
+                            </div>
+                            <button type="button" className="admin-icon-btn" onClick={() => setZoom(false)} aria-label="ปิดพรีวิว">
+                                <Icon name="close" size={18} />
+                            </button>
+                        </div>
+                        <div className="admin-preview-body">
+                            {isPdf ? (
+                                <iframe src={url} title={file.name} className="admin-preview-pdf" />
+                            ) : (
+                                <img src={url} alt={file.name} className="admin-preview-img" />
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+        </li>
+    );
 }
