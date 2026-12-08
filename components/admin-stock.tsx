@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Badge, Field, Icon, date, money, statusText } from './ui';
+import { FilePreviewModal } from './file-preview';
 import { daysUntil, shortLotRef, shortOrderRef } from './admin-helpers';
 
 type StockItem = {
@@ -77,6 +78,7 @@ export function AdminStock({ state }: { state?: AppState }) {
     const [groupView, setGroupView] = useState<'grouped' | 'table'>('grouped');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [preview, setPreview] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
 
     async function fetchStock(next = { no, q, status, storeId }) {
         setBusy(true);
@@ -248,7 +250,7 @@ export function AdminStock({ state }: { state?: AppState }) {
                                 <tbody>
                                     {items.map(item => (
                                         <tr key={item.id}>
-                                            <td><code>{item.number || '—'}</code>{item.hasFile ? <> · <a className="admin-link-btn" href={`/api/voucher-files/${encodeURIComponent(item.offerId)}/${encodeURIComponent(item.id)}`} target="_blank" rel="noreferrer">ไฟล์</a></> : null}</td>
+                                            <td><code>{item.number || '—'}</code>{item.hasFile ? <> · <button type="button" className="admin-link-btn" onClick={() => setPreview({ src: `/api/voucher-files/${encodeURIComponent(item.offerId)}/${encodeURIComponent(item.id)}`, title: `ไฟล์วอยเชอร์ ${item.number || item.id}`, subtitle: `${item.hotel} · ${item.room}` })}>ดูไฟล์</button></> : null}</td>
                                             <td>
                                                 <b>{item.storeName || '—'}</b>
                                                 <small className="admin-muted admin-block">{item.hotel} · {item.room}</small>
@@ -273,6 +275,14 @@ export function AdminStock({ state }: { state?: AppState }) {
             ) : (
                 <AdminDeliveries />
             )}
+            {preview && (
+                <FilePreviewModal
+                    src={preview.src}
+                    title={preview.title}
+                    subtitle={preview.subtitle}
+                    onClose={() => setPreview(null)}
+                />
+            )}
         </div>
     );
 }
@@ -281,6 +291,7 @@ export function AdminDeliveries() {
     const [items, setItems] = useState<DeliveryItem[] | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [preview, setPreview] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
 
     async function search(form?: HTMLFormElement) {
         const f = form ? new FormData(form) : null;

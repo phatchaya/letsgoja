@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Badge, Field, Icon, Mutate, Order, date, money } from './ui';
+import { FilePreviewModal } from './file-preview';
 import { adminOrderStatusLabel, paginate, shortOrderRef } from './admin-helpers';
 
 const STATUS_FILTERS: [string, string][] = [
@@ -40,6 +41,7 @@ export function AdminOrders({
     const [caseReason, setCaseReason] = useState('');
     const [showCaseForm, setShowCaseForm] = useState(false);
     const [copiedId, setCopiedId] = useState('');
+    const [preview, setPreview] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
 
     useEffect(() => { setStatus(initialStatus); setPage(1); }, [initialStatus]);
     useEffect(() => { if (initialSearch) { setSearch(initialSearch); setPage(1); } }, [initialSearch]);
@@ -222,9 +224,17 @@ export function AdminOrders({
                             {selectedOrder.paymentMethod === 'bank_transfer' && selectedOrder.transferSlip && (
                                 <section className="admin-subpanel admin-stack">
                                     <h4><Icon name="creditCard" size={16} /> ตรวจสอบสลิปและยอดเงินเข้าจริง</h4>
-                                    <a className="admin-btn-secondary" href={`/api/orders/${encodeURIComponent(selectedOrder.id)}/transfer-slip`} target="_blank" rel="noreferrer">
-                                        <Icon name="download" size={14} /> ดาวน์โหลดสลิปโอนเงิน
-                                    </a>
+                                    <button
+                                        type="button"
+                                        className="admin-btn-secondary"
+                                        onClick={() => setPreview({
+                                            src: `/api/orders/${encodeURIComponent(selectedOrder.id)}/transfer-slip`,
+                                            title: 'สลิปโอนเงิน',
+                                            subtitle: shortOrderRef(selectedOrder.id, selectedOrder.createdAt),
+                                        })}
+                                    >
+                                        <Icon name="eye" size={14} /> ดูสลิปโอนเงิน
+                                    </button>
                                     {selectedOrder.status === 'payment_review' && (
                                         <form className="admin-stack" onSubmit={async e => {
                                             e.preventDefault();
@@ -264,9 +274,17 @@ export function AdminOrders({
                                 </ul>
                                 {selectedOrder.delivery?.carrier && <p><b>ขนส่ง:</b> {selectedOrder.delivery.carrier} · <b>เลขพัสดุ:</b> {selectedOrder.delivery.tracking || '—'}</p>}
                                 {selectedOrder.delivery?.proofImage && (
-                                    <a className="admin-btn-secondary" href={`/api/orders/${encodeURIComponent(selectedOrder.id)}/shipment-proof`} target="_blank" rel="noreferrer">
-                                        ดูหลักฐานจัดส่งพัสดุ
-                                    </a>
+                                    <button
+                                        type="button"
+                                        className="admin-btn-secondary"
+                                        onClick={() => setPreview({
+                                            src: `/api/orders/${encodeURIComponent(selectedOrder.id)}/shipment-proof`,
+                                            title: 'หลักฐานจัดส่งพัสดุ',
+                                            subtitle: shortOrderRef(selectedOrder.id, selectedOrder.createdAt),
+                                        })}
+                                    >
+                                        <Icon name="eye" size={14} /> ดูหลักฐานจัดส่งพัสดุ
+                                    </button>
                                 )}
                                 {selectedOrder.status === 'paid' && (
                                     <div className="admin-restriction-note">
@@ -329,6 +347,14 @@ export function AdminOrders({
                         </div>
                     </aside>
                 </div>
+            )}
+            {preview && (
+                <FilePreviewModal
+                    src={preview.src}
+                    title={preview.title}
+                    subtitle={preview.subtitle}
+                    onClose={() => setPreview(null)}
+                />
             )}
         </div>
     );

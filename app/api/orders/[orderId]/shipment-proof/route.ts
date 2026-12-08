@@ -29,16 +29,17 @@ export async function PUT(request:Request,{params}:{params:Promise<{orderId:stri
   }catch(error){return failure(error);}
 }
 
-export async function GET(_request:Request,{params}:{params:Promise<{orderId:string}>}){
+export async function GET(request:Request,{params}:{params:Promise<{orderId:string}>}){
   try{
     const {user}=await requireSession();
     const {orderId}=await params;
+    const inline=new URL(request.url).searchParams.get('inline')==='1';
     const row=(await query(`select d.proof_image_key,d.proof_image_driver from orders o
       join stores s on s.id=o.store_id join deliveries d on d.order_id=o.id
       where o.id=$1 and (o.buyer_id=$2 or s.owner_id=$2 or $3::boolean)
       and o.status in ('sent','received','disputed') and d.proof_image_key is not null
       order by d.created_at desc,d.id desc limit 1`,[orderId,user.id,user.role==='admin'])).rows[0];
     if(!row)return new Response(null,{status:404});
-    return downloadVoucherDocument(row.proof_image_driver,row.proof_image_key,1);
+    return downloadVoucherDocument(row.proof_image_driver,row.proof_image_key,1,inline);
   }catch(error){return failure(error);}
 }

@@ -28,13 +28,14 @@ export async function PUT(request:Request,{params}:{params:Promise<{orderId:stri
   }catch(error){return failure(error);}
 }
 
-export async function GET(_request:Request,{params}:{params:Promise<{orderId:string}>}){
+export async function GET(request:Request,{params}:{params:Promise<{orderId:string}>}){
   try{
     const {user}=await requireSession();
     const {orderId}=await params;
+    const inline=new URL(request.url).searchParams.get('inline')==='1';
     const row=(await query(`select p.slip_key,p.slip_driver from bank_transfer_proofs p join orders o on o.id=p.order_id
       where p.order_id=$1 and (o.buyer_id=$2 or $3::boolean)`,[orderId,user.id,user.role==='admin'])).rows[0];
     if(!row)return new Response(null,{status:404});
-    return downloadVoucherDocument(row.slip_driver,row.slip_key,1);
+    return downloadVoucherDocument(row.slip_driver,row.slip_key,1,inline);
   }catch(error){return failure(error);}
 }

@@ -1,19 +1,23 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { FilePreviewModal } from './file-preview';
 
 export function VoucherFileDownloads({ offerId, count }: { offerId: string; count: number }) {
     const inputId = useId();
     const [slot, setSlot] = useState('1');
+    const [previewOpen, setPreviewOpen] = useState(false);
     const index = Number(slot);
     const valid = Number.isInteger(index) && index >= 1 && index <= count;
+    const src = `/api/voucher-files/${encodeURIComponent(offerId)}/${index}`;
     return <details>
         <summary>ไฟล์วอยเชอร์ส่วนตัว {count} ใบ</summary>
         <div className="actions">
             <label htmlFor={inputId}>เลือกใบที่</label>
             <input id={inputId} type="number" min={1} max={count} step={1} value={slot} onChange={e => setSlot(e.target.value)}/>
-            {valid ? <a className="secondary button" href={`/api/voucher-files/${encodeURIComponent(offerId)}/${index}`}>ดาวน์โหลดใบที่ {index}</a> : null}
+            {valid ? <button type="button" className="secondary button" onClick={() => setPreviewOpen(true)}>ดูไฟล์ใบที่ {index}</button> : null}
         </div>
+        {previewOpen && valid ? <FilePreviewModal src={src} title={`ไฟล์วอยเชอร์ใบที่ ${index}`} onClose={() => setPreviewOpen(false)} /> : null}
     </details>;
 }
 

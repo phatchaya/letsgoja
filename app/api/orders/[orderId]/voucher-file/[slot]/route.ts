@@ -4,10 +4,11 @@ import { getEnv } from '../../../../../../lib/env';
 import { failure } from '../../../../../../lib/http';
 import { downloadVoucherDocument } from '../../../../../../lib/voucher-document-storage';
 
-export async function GET(_request: Request, {params}: {params:Promise<{orderId:string;slot:string}>}) {
+export async function GET(request: Request, {params}: {params:Promise<{orderId:string;slot:string}>}) {
   try {
     const {user}=await requireSession();
     const {orderId,slot}=await params;
+    const inline=new URL(request.url).searchParams.get('inline')==='1';
     if (!/^[1-9][0-9]{0,3}$/.test(slot) || Number(slot)>1000) {
       return new Response(null,{status:404});
     }
@@ -23,6 +24,6 @@ export async function GET(_request: Request, {params}: {params:Promise<{orderId:
     );
     const file=rows[0];
     if (!file) return new Response(null,{status:404});
-    return await downloadVoucherDocument(file.storage_driver,file.document_key,Number(slot));
+    return await downloadVoucherDocument(file.storage_driver,file.document_key,Number(slot),inline);
   } catch (error) {return failure(error);}
 }
