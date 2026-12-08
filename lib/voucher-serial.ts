@@ -12,11 +12,23 @@ export function normalizeSerial(value:unknown){
   return value.trim();
 }
 
+export function requiredVoucherSerials(values:unknown,quantity:number){
+  if(!Array.isArray(values)||values.length!==quantity)throw new AppError('กรุณาระบุเลข No. วอยเชอร์ให้ครบทุกใบ');
+  const serials=values.map(normalizeSerial);
+  if(serials.some(serial=>!serial))throw new AppError('กรุณาระบุเลข No. วอยเชอร์ให้ครบทุกใบ');
+  if(new Set(serials.map(serial=>serial.toUpperCase())).size!==quantity)throw new AppError('เลข No. วอยเชอร์ซ้ำกัน');
+  return serials;
+}
+
+export function serialFingerprint(serial:string){
+  return createHmac('sha256',key()).update('fingerprint:').update(normalizeSerial(serial)).digest('hex');
+}
+
 export function sealSerial(serial:string,unitId:string){
   const secret=key(),iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',secret,iv);
   cipher.setAAD(Buffer.from(unitId));
   const body=Buffer.concat([cipher.update(serial,'utf8'),cipher.final()]);
-  const fingerprint=createHmac('sha256',secret).update('fingerprint:').update(serial).digest('hex');
+  const fingerprint=serialFingerprint(serial);
   return {sealed:['v1',iv.toString('base64url'),cipher.getAuthTag().toString('base64url'),body.toString('base64url')].join('.'),fingerprint};
 }
 

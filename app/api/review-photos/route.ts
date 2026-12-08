@@ -8,7 +8,7 @@ import { photoBucket, photoOwnerPrefix } from '../../../lib/review-photo-storage
 export async function POST(request: Request) {
   try {
     const session = await authorizedMutation(request);
-    const store = await query("select id from stores where owner_id=$1 and status='approved'", [session.user.id]);
+    const store = await query("select id from stores where owner_id=$1 and type='agency' and status='approved'", [session.user.id]);
     if (!store.rowCount) throw new AppError('ต้องมีร้านที่อนุมัติแล้ว', 403);
     if (Number(request.headers.get('content-length') || 0) > reviewPhotoLimitBytes) throw new AppError(`รูปต้องมีขนาดไม่เกิน ${reviewPhotoLimitMB} MB`, 413);
     if (!request.body) throw new AppError('กรุณาเลือกรูป');

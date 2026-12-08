@@ -97,6 +97,7 @@ export type Order = {
     buyerId: string;
     storeId: string;
     status: string;
+    allocationMode?: 'legacy' | 'manual';
     paymentMethod?: 'simulated' | 'opn_test' | 'bank_transfer';
     transferSlip?: boolean;
     quantity: number;
@@ -206,7 +207,7 @@ export function Product({ offer, hotel, quantity }: {
     offer: Offer;
     hotel?: Hotel;
     quantity?: number;
-}) { return <div className="product-cover">{hotel ? <img src={hotel.img} alt={hotel.name}/> : null}<div><span className="lead-kicker">{typeText(offer)}{quantity ? ` · ${quantity} ใบ` : ''}</span><h3>{hotel?.name || offer.hotelId}</h3><p>{offer.room} · {offer.nights} คืน · {offer.guests} คน</p><small>ขายโดย {offer.storeName}</small></div></div>; }
+}) { return <div className="product-cover">{hotel ? <img src={hotel.img} alt={hotel.name}/> : null}<div><span className="lead-kicker">{typeText(offer)}{quantity ? ` · ${quantity} ใบ` : ''}</span><h3>{hotel?.name || offer.hotelId}</h3><p>{offer.room} · {offer.nights} คืน · {offer.guests} คน</p></div></div>; }
 export function Amount({ label, value, total = false }: {
     label: string;
     value: ReactNode;

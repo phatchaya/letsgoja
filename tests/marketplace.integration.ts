@@ -28,11 +28,13 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
     // Reset this dedicated test schema only. Never reset the application's database.
     await query('drop schema public cascade');await query('create schema public');
     await migrate();await seed();await seed();
+    // The legacy demo seller acts as an authorized agency in partner-flow tests.
+    await query("update stores set type='agency' where owner_id='seller'");
     await t.test('idempotent seed gives exact catalog and private evidence is absent publicly',async()=>{
       const state=await snapshot();assert.equal(state.hotels.length,10);assert.equal(state.offers.length,24);
       assert.equal(state.offers.reduce((n:number,o:any)=>n+o.available,0),49);
       assert.equal(state.offers.filter((o:any)=>o.hotelId==='movenpick').reduce((n:number,o:any)=>n+o.available,0),10);
-      assert.equal(state.stores.length,5);assert.ok(!JSON.stringify(state).includes('หลักฐานจำลองส่วนตัว'));assert.equal(state.orders.length,0);
+      assert.equal(state.stores.length,0,'partner records are never public');assert.ok(!JSON.stringify(state).includes('หลักฐานจำลองส่วนตัว'));assert.equal(state.orders.length,0);
     });
     await t.test('expired approved offers are hidden publicly and cannot be purchased',async()=>{
       const before=(await query("select to_char(expires,'YYYY-MM-DD') expires from offers where id='movenpick-1'")).rows[0].expires;
@@ -124,14 +126,10 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       const digital=await buy('amari-bangsaen-1');await perform('order.pay',digital);
       await assert.rejects(perform('order.send',{...digital,codes:['DEMO-UNIQUE-A']},'seller'),/ใช้ส่งมอบแล้ว/);
     });
-    await t.test('store applications, returned changes and approval use stable ownership',async()=>{
-      const saved=await perform('store.save',{name:'ร้านผู้ซื้อคนที่สอง',type:'agency',bio:'ร้านจำลอง',coordinator:'คุณทดสอบ',source:'โรงแรมออกให้',reviewOwner:'ผู้สร้างรีวิว'},'buyer2');
-      await perform('store.review',{...saved,status:'changes',reason:'เพิ่มข้อมูลรีวิว'},'admin');
-      await perform('store.save',{name:'ร้านปรับชื่อ',type:'blogger',bio:'ร้านจำลอง',reviewOwner:'ผู้สร้างรีวิว'},'buyer2');
-      await perform('store.review',{...saved,status:'approved',reason:''},'admin');
-      assert.equal((await query('select role from users where id=\'buyer2\'')).rows[0].role,'seller');
-      await perform('store.save',{name:'ร้านชื่อใหม่อีกครั้ง',type:'blogger',bio:'ร้านจำลอง',reviewOwner:'ผู้สร้างรีวิว'},'buyer2');
-      assert.equal((await query('select id from stores where owner_id=\'buyer2\'')).rows[0].id,saved.storeId);
+    await t.test('public buyers cannot create a partner and agency ownership remains stable',async()=>{
+      await assert.rejects(perform('store.save',{name:'สมัครเอง',type:'agency'},'buyer2'),/เอเจนซี่ที่แอดมินอนุญาต/);
+      const saved=await perform('store.save',{name:'Kamon test',type:'agency',bio:'ร้านจำลอง',coordinator:'คุณทดสอบ',source:'โรงแรมออกให้',reviewOwner:'ผู้สร้างรีวิว'},'seller');
+      assert.equal((await query("select id from stores where owner_id='seller'")).rows[0].id,saved.storeId);
       const base=(await snapshot(users.seller)).offers.find((o:any)=>o.id==='movenpick-1');
       await assert.rejects(perform('offer.save',{...base,offerId:base.id},'seller2'),/ไม่มีสิทธิ์/);
       const voucherDetails = {
@@ -158,7 +156,7 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
         runtime[context] = {env: {REVIEW_PHOTOS: {list: async () => ({objects: documents, truncated: false})}}};
         await assert.rejects(perform('offer.save', {...input, voucherUploadToken}, 'seller'), /แนบไฟล์วอยเชอร์ให้ครบ 2 ไฟล์/);
         documents.push({key: prefix + '2', etag: 'second'});
-        offer = await perform('offer.save', {...input, voucherUploadToken}, 'seller');
+        offer = await perform('offer.save', {...input, voucherUploadToken, voucherSerials:['PRIVATE-NO-1','PRIVATE-NO-2']}, 'seller');
       } finally {
         if (previousContext === undefined) delete runtime[context];
         else runtime[context] = previousContext;
@@ -179,8 +177,13 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       assert.equal(published.cost,undefined);
       const ordered=await buy(offer.offerId);
       assert.equal((await snapshot(users.buyer)).orders.find((o:any)=>o.id===ordered.orderId).delivery.fileCount,0);
-      assert.equal((await perform('order.pay',ordered)).status,'sent');
-      assert.equal((await perform('order.pay',ordered)).status,'sent');
+      assert.equal((await query('select count(*)::int n from voucher_units where order_id=$1',[ordered.orderId])).rows[0].n,0);
+      assert.equal((await perform('order.pay',ordered)).status,'paid');
+      assert.equal((await perform('order.pay',ordered)).status,'paid');
+      const selectable=(await query("select id from voucher_units where offer_id=$1 and status='available' order by id",[offer.offerId])).rows;
+      await assert.rejects(perform('order.send',{...ordered,unitIds:[selectable[0].id]},'seller'),/แอดมิน/);
+      await perform('order.send',{...ordered,unitIds:[selectable[0].id]},'admin');
+      assert.equal((await perform('order.send',{...ordered,unitIds:[selectable[0].id]},'admin')).status,'sent');
       assert.equal((await snapshot(users.buyer)).orders.find((o:any)=>o.id===ordered.orderId).delivery.fileCount,1);
       assert.equal((await snapshot(users.seller)).orders.find((o:any)=>o.id===ordered.orderId).delivery.fileCount,0);
       assert.equal((await query('select count(*)::int n from deliveries where order_id=$1',[ordered.orderId])).rows[0].n,1);
@@ -193,7 +196,7 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       const refill={key:voucherPrefix(refilledBatch.id)+'1',etag:'third'};
       try {
         runtime[context]={env:{REVIEW_PHOTOS:{list:async()=>({objects:[refill],truncated:false})}}};
-        await perform('offer.save',{...input,offerId:offer.offerId,quantity:3,voucherUploadToken:refilledToken},'seller');
+        await perform('offer.save',{...input,offerId:offer.offerId,quantity:3,voucherUploadToken:refilledToken,voucherSerials:['PRIVATE-NO-3']},'seller');
       } finally {
         if (previousContext===undefined) delete runtime[context];
         else runtime[context]=previousContext;
@@ -208,6 +211,39 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       assert.equal((await snapshot(users.buyer)).orders.find((o:any)=>o.id===ordered.orderId).delivery.fileCount,1);
       for (const [key,value] of Object.entries(voucherDetails)) assert.deepEqual(published[key],value);
       assert.doesNotMatch(JSON.stringify(published),/PRIVATE-(?:SAMPLE|NUMBER)/);
+      // Buyers never see partner identity in public offers or their own orders.
+      for (const leaked of ['storeId','storeName','reviewOwner','source']) assert.equal(published[leaked],undefined);
+      const buyerOrder=(await snapshot(users.buyer)).orders.find((o:any)=>o.id===ordered.orderId);
+      assert.equal(buyerOrder.storeId,undefined);assert.equal(buyerOrder.snapshot.storeName,undefined);assert.equal(buyerOrder.snapshot.storeId,undefined);
+      assert.equal((await snapshot(users.buyer)).stores.length,0);
+      assert.ok((await snapshot(users.seller)).orders.find((o:any)=>o.id===ordered.orderId).storeId);
+      // Admin stock search by exact printed No. and delivery history.
+      const {adminVoucherStock,adminDeliveryHistory}=await import('../lib/admin-stock');
+      const deliveredUnit=(await adminVoucherStock({q:ordered.orderId})).items;
+      assert.equal(deliveredUnit.length,1);assert.equal(deliveredUnit[0].status,'delivered');assert.match(deliveredUnit[0].number,/^PRIVATE-NO-[12]$/);
+      const exact=(await adminVoucherStock({no:deliveredUnit[0].number})).items;
+      assert.deepEqual(exact.map((i:any)=>i.id),[deliveredUnit[0].id]);
+      assert.equal((await adminVoucherStock({no:'NOT-A-REAL-NO'})).items.length,0);
+      const history=(await adminDeliveryHistory({q:ordered.orderId})).items;
+      assert.equal(history.length,1);assert.deepEqual(history[0].numbers,[deliveredUnit[0].number]);assert.match(history[0].dispatchedBy??'',/admin/i);
+      // A delivered No. cannot be assigned to another order; a resend reuses the original No.
+      const second=await buy(offer.offerId);await perform('order.pay',second);
+      assert.equal((await snapshot()).offers.find((o:any)=>o.id===offer.offerId).available,1);
+      const third=await buy(offer.offerId,1,'buyer2');
+      // While all manual units are reserved/paid, the offer is hidden publicly and cannot shrink below committed stock.
+      assert.equal((await snapshot()).offers.some((o:any)=>o.id===offer.offerId),false);
+      await assert.rejects(perform('offer.save',{...input,offerId:offer.offerId,quantity:2},'seller'),/ชุดไฟล์|ผูกกับออเดอร์/);
+      await perform('order.cancel',third,'buyer2');
+      assert.equal((await snapshot()).offers.find((o:any)=>o.id===offer.offerId).available,1);
+      await assert.rejects(perform('order.send',{...second,unitIds:[deliveredUnit[0].id]},'admin'),/ไม่พร้อมส่ง|จัดสรรแล้ว/);
+      const free=(await query("select id from voucher_units where offer_id=$1 and status='available' and reviewed_at is not null order by id limit 1",[offer.offerId])).rows[0].id;
+      assert.equal((await perform('order.send',{...second,unitIds:[free]},'admin')).status,'sent');
+      const {caseId}=await perform('case.open',{orderId:ordered.orderId,reason:'ไฟล์เปิดไม่ได้'});
+      await perform('case.resolve',{caseId,resolution:'resend',reason:'ส่งไฟล์เดิมอีกครั้ง'},'admin');
+      assert.equal((await perform('order.send',{orderId:ordered.orderId},'admin')).status,'sent');
+      assert.deepEqual((await query("select id from voucher_units where order_id=$1",[ordered.orderId])).rows.map((r:any)=>r.id),[deliveredUnit[0].id]);
+      const resent=(await adminDeliveryHistory({q:ordered.orderId})).items;
+      assert.equal(resent.length,2);assert.equal(resent[0].resend,true);
       await assert.rejects(perform('settings.save',{feeBps:0},'buyer'),/ผู้ดูแล/);
     });
     await t.test('drafts are private, editable, and copied without inventory',async()=>{

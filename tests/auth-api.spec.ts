@@ -15,7 +15,8 @@ test('HTTP sessions, LINE identity linking, CSRF and private voucher access',asy
   expect((await a.post('/api/actions',{data:{action:'favorite.toggle',hotelId:'movenpick'},headers:{origin:'https://evil.example','x-csrf-token':s.csrf}})).status()).toBe(403);
   const saved=await post(a,'/api/auth',{action:'profile',name:'นักเดินทางทดสอบ',phone:'0800000001',address:'99 กรุงเทพฯ',role:'admin'},s.csrf);expect(saved.ok()).toBeTruthy();
   s=await state(a);expect(s.me.role).toBe('buyer');
-  const orderResponse=await post(a,'/api/actions',{action:'checkout',offerId:'movenpick-1',quantity:1},s.csrf);expect(orderResponse.ok()).toBeTruthy();const orderId=(await orderResponse.json()).result.orderId;
+  const availableOffer=s.offers.find((o:any)=>o.available>=1&&o.type==='digital');expect(availableOffer).toBeTruthy();
+  const orderResponse=await post(a,'/api/actions',{action:'checkout',offerId:availableOffer.id,quantity:1},s.csrf);expect(orderResponse.ok()).toBeTruthy();const orderId=(await orderResponse.json()).result.orderId;
   expect((await post(b,'/api/auth',{action:'login',email:'buyer2@letsgoja.test',password:'LetsGoJa!2026'})).ok()).toBeTruthy();
   const sb=await state(b);expect(sb.orders.some((o:any)=>o.id===orderId)).toBe(false);
   expect((await b.get('/api/vouchers/'+orderId)).status()).toBe(403);

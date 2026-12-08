@@ -10,7 +10,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ off
     const { offerId, slot } = await params;
     const result = await query(
       `select o.data->'voucherBatch' as batch, o.quantity from offers o join stores s on s.id=o.store_id
-       where o.id=$1 and (s.owner_id=$2 or $3::boolean)`,
+       where o.id=$1 and ((s.owner_id=$2 and s.type='agency' and s.status='approved') or $3::boolean)`,
       [offerId, user.id, user.role === 'admin'],
     );
     const entry = result.rows[0];

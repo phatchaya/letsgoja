@@ -280,6 +280,10 @@ form.split-grid > aside .notice + button {
 .review-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin: 16px 0; }
 .review-photo-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; }
 .review-photo-grid button { margin-top: 8px; }
+.room-thumb { width: 132px; min-width: 132px; object-fit: cover; align-self: stretch; }
+@media (max-width: 700px) { .room-thumb { width: 84px; min-width: 84px; } }
+@media (max-width: 370px) { .room-thumb { width: 100%; min-width: 100%; height: 140px; } }
+.stock-table td, .stock-table th { vertical-align: top; }
 
 .seller-list-table { display: none; }
 .seller-list-cards { display: grid; }

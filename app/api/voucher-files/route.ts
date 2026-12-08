@@ -16,7 +16,7 @@ export async function POST(request: Request) {
       throw new AppError('ประกาศไม่ถูกต้อง');
     }
     const store = await query(
-      `select s.id from stores s where s.owner_id=$1 and s.status='approved'
+      `select s.id from stores s where s.owner_id=$1 and s.type='agency' and s.status='approved'
        and ($2::text is null or exists(select 1 from offers o where o.store_id=s.id and o.id=$2))`,
       [user.id, input.offerId ?? null],
     );
@@ -66,7 +66,7 @@ export async function PUT(request: Request) {
     const { user } = await authorizedMutation(request);
     const batch = readVoucherBatch(request.headers.get('x-voucher-batch'), user.id, getEnv().sessionSecret);
     const slot = voucherSlot(new URL(request.url).searchParams.get('slot') ?? '', batch.quantity);
-    const store = await query("select 1 from stores where owner_id=$1 and status='approved'", [user.id]);
+    const store = await query("select 1 from stores where owner_id=$1 and type='agency' and status='approved'", [user.id]);
     if (!store.rowCount) throw new AppError('ไม่มีสิทธิ์อัปโหลดไฟล์สำหรับประกาศนี้', 403);
     const { bytes, contentType } = await readFile(request);
     const key = voucherPrefix(batch.id) + slot;
