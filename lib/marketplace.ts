@@ -348,7 +348,7 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
         if(['sent','received'].includes(o.status))return {orderId,status:o.status};
         if(o.status!=='paid')fail('ต้องชำระแล้วและไม่มีเคสค้างก่อนส่งมอบ',409);
         if(o.allocation_mode==='manual'){
-          if(!adminDispatch||o.snapshot.type!=='digital'||!o.paid_at)fail('เฉพาะแอดมินส่ง E-Voucher หลังยืนยันยอด',403);
+          if((user.role!=='admin'&&o.owner_id!==user.id)||o.snapshot.type!=='digital'||!o.paid_at)fail('เฉพาะเอเจนซี่เจ้าของประกาศหรือแอดมินส่ง E-Voucher หลังยืนยันยอดได้',403);
           if(dateDay(o.snapshot.expires)<bangkokDay(new Date()))fail('วอยเชอร์หมดอายุแล้ว ห้ามส่งมอบ',409);
           // A resend after a case keeps the exact numbers already assigned to this order.
           const previous=await c.query("select id from voucher_units where order_id=$1 and status='delivered' order by id for update",[orderId]);
@@ -357,7 +357,7 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
             const kept=previous.rows.map(r=>r.id);
             await c.query('insert into deliveries(id,order_id) values($1,$2)',[id('delivery'),orderId]);
             await c.query("update orders set status='sent' where id=$1",[orderId]);
-            await notify(c,o.buyer_id,orderId,'sent-'+id('n'),'แอดมินส่ง E-Voucher ใหม่แล้ว กรุณาตรวจสอบในวอยเชอร์ของฉัน');
+            await notify(c,o.buyer_id,orderId,'sent-'+id('n'),'ส่ง E-Voucher ใหม่แล้ว กรุณาตรวจสอบในวอยเชอร์ของฉัน');
             await audit(c,user,action,orderId,'resend',{voucherIds:kept,buyerId:o.buyer_id});
             return {orderId,status:'sent'};
           }
@@ -371,7 +371,7 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
           if(assigned.rowCount!==o.quantity)fail('ไม่สามารถจัดสรรวอยเชอร์ครบจำนวน',409);
           await c.query('insert into deliveries(id,order_id) values($1,$2)',[id('delivery'),orderId]);
           await c.query("update orders set status='sent' where id=$1",[orderId]);
-          await notify(c,o.buyer_id,orderId,'sent','แอดมินส่ง E-Voucher แล้ว กรุณาตรวจสอบในวอยเชอร์ของฉัน');
+          await notify(c,o.buyer_id,orderId,'sent','ส่ง E-Voucher แล้ว กรุณาตรวจสอบในวอยเชอร์ของฉัน');
           await audit(c,user,action,orderId,'',{voucherIds:selected,buyerId:o.buyer_id});
           return {orderId,status:'sent'};
         }

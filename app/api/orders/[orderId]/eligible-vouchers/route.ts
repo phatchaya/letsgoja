@@ -8,13 +8,12 @@ type Unit={id:string;private_serial:string|null;document_key:string;status:strin
 export async function GET(_request:Request,{params}:{params:Promise<{orderId:string}>}){
   try{
     const {user}=await requireSession();
-    if(user.role!=='admin')return new Response(null,{status:403});
     const {orderId}=await params;
     const order=(await query(`select o.id,o.offer_id,o.quantity,o.status,o.allocation_mode,
-      to_char(f.expires,'YYYY-MM-DD') expires,f.room,h.data->>'name' hotel
-      from orders o join offers f on f.id=o.offer_id join hotels h on h.id=f.hotel_id
+      s.owner_id,to_char(f.expires,'YYYY-MM-DD') expires,f.room,h.data->>'name' hotel
+      from orders o join stores s on s.id=o.store_id join offers f on f.id=o.offer_id join hotels h on h.id=f.hotel_id
       where o.id=$1 and f.expires >= (now() at time zone 'Asia/Bangkok')::date`,[orderId])).rows[0];
-    if(!order||order.status!=='paid'||order.allocation_mode!=='manual')return new Response(null,{status:404});
+    if(!order||(user.role!=='admin'&&order.owner_id!==user.id)||order.status!=='paid'||order.allocation_mode!=='manual')return new Response(null,{status:404});
     const view=(item:Unit)=>({id:item.id,number:item.private_serial?openSerial(item.private_serial,item.id):'',
       batch:item.document_key.split('/')[1],status:item.status,
       preview:`/api/voucher-files/${encodeURIComponent(order.offer_id)}/${encodeURIComponent(item.id)}`});
