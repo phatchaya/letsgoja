@@ -85,7 +85,7 @@ finally {
 function FeeForm({ state, mutate }: {
     state: AppState;
     mutate: Mutate;
-}) { const [value, setValue] = useState(state.settings.feeBps / 100), [allowPrice, setAllowPrice] = useState(Boolean(state.settings.allowSellerPriceUpdates)), [busy, setBusy] = useState(false); return <section className="panel settings-panel"><h2>อัตราค่าฝากขายสำหรับออเดอร์ใหม่</h2><p className="notice">ออเดอร์เดิมรักษาอัตราที่บันทึกไว้ตอนซื้อ ระบบคิดค่าฝากขายเมื่อผู้ซื้อยืนยันรับเท่านั้น</p><form className="stack" onSubmit={async (e) => { e.preventDefault(); setBusy(true); try {
+}) { const [value, setValue] = useState(state.settings.feeBps / 100), [allowPrice, setAllowPrice] = useState(Boolean(state.settings.allowSellerPriceUpdates)), [busy, setBusy] = useState(false); return <section className="panel settings-panel"><h2>อัตราค่าฝากขายจากกำไรสำหรับออเดอร์ใหม่</h2><p className="notice">คิดจากราคาขายหักต้นทุนต่อใบ (กำไรต่ำกว่าศูนย์คิดค่าฝากขาย 0 บาท) ออเดอร์เดิมรักษายอดที่บันทึกไว้ตอนซื้อ และบันทึกค่าฝากขายเมื่อผู้ซื้อยืนยันรับ</p><form className="stack" onSubmit={async (e) => { e.preventDefault(); setBusy(true); try {
     await mutate('settings.save', { feeBps: Math.round(value * 100), allowSellerPriceUpdates: allowPrice });
 }
 finally {

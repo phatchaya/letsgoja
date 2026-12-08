@@ -47,6 +47,7 @@ export type Offer = VoucherDetails & {
     createdAt?: string;
     reservedCount?: number;
     soldCount?: number;
+    expiredCount?: number;
     verificationCount?: number;
     draftData?: Record<string, unknown>;
     cost?: number | null;

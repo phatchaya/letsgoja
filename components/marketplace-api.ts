@@ -43,8 +43,8 @@ export async function loadMarketplace(signal: AbortSignal, transport: typeof fet
             return data;
         } catch (error) {
             if (error instanceof ApiError && !error.retryable) throw error;
-            if (signal.aborted || attempt > 0) throw new Error(loadMessage);
-            await new Promise(resolve => setTimeout(resolve, 500));
+            if (signal.aborted || attempt >= 2) throw new Error(loadMessage);
+            await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
             if (signal.aborted) throw new Error(loadMessage);
         }
     }

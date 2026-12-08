@@ -35,7 +35,8 @@ export async function seed(){
     for(const offer of catalog.offers){
       const store=stores[original.indexOf(offer.seller)],index=Number(offer.id.slice(offer.id.lastIndexOf('-')+1))-1;
       const data={nights:offer.nights,guests:offer.guests,breakfast:offer.breakfast,weekend:offer.weekend,terms:offer.terms,review:offer.review,reviewOwner:store.name,source:'โรงแรมออกให้เพื่อรีวิว (หลักฐานจำลองส่วนตัว)',blackouts:[date(90)],mandatoryFees:offer.terms.includes('500 บาท')?50000:0,shippingFee:offer.type==='paper'?5000:0,children:'ค่าเตียงเสริมและอาหารเช้าเด็กขึ้นอยู่กับอายุ กรุณาสอบถามโรงแรม',bookingNotice:'โทรจองล่วงหน้าอย่างน้อย 7 วัน',transfer:'โอนสิทธิ์ได้ตามเงื่อนไขโรงแรม'};
-      const inserted=await c.query("insert into offers(id,hotel_id,store_id,status,room,price,quantity,type,expires,data) values($1,$2,$3,'approved',$4,$5,$6,$7,$8,$9) on conflict do nothing returning id",[offer.id,offer.hotelId,'store-'+store.key,offer.room,offer.price*100,offer.qty,offer.type,date([210,272,302][index%3]),JSON.stringify(data)]);
+      const salePrice=offer.price*100,privateCost=Math.round(salePrice*0.8);
+      const inserted=await c.query("insert into offers(id,hotel_id,store_id,status,room,price,quantity,type,expires,data,private_cost) values($1,$2,$3,'approved',$4,$5,$6,$7,$8,$9,$10) on conflict do nothing returning id",[offer.id,offer.hotelId,'store-'+store.key,offer.room,salePrice,offer.qty,offer.type,date([210,272,302][index%3]),JSON.stringify(data),privateCost]);
       if(inserted.rowCount)for(let n=1;n<=offer.qty;n++)await c.query('insert into voucher_units(id,offer_id) values($1,$2) on conflict do nothing',[offer.id+'-unit-'+n,offer.id]);
     }
     const example=catalog.offers.find((o:any)=>o.id==='movenpick-1');

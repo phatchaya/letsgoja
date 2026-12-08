@@ -3,6 +3,7 @@ import { VoucherDetailsRows } from './voucher-details';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { AppState, Mutate, Hotel, Offer, Icon, Empty, money, date, typeText, safeExternal } from './ui';
+import { batchPackageKey } from '../lib/batch-package';
 const normalize = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0e47-\u0e4e\s’'\-ฯ]/g, '');
 const available = (o: Offer) => o.status === 'approved' && o.available > 0 && o.expires >= new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 const featuredOrder = new Map(['movenpick', 'amari-phuket', 'salil', 'amari-huahin', 'amari-pattaya', 'amari-bangsaen', 'horizon', 'pullman-phuket', 'sofitel-krabi', 'amari-samui'].map((id, index) => [id, index]));
@@ -24,7 +25,86 @@ export function HotelDetail({ hotel: h, state, mutate }: {
     hotel: Hotel;
     state: AppState;
     mutate: Mutate;
-}) { const [type, setType] = useState(''), [sort, setSort] = useState('recommended'); const all = state.offers.filter(o => o.hotelId === h.id && available(o)), shown = all.filter(o => !type || o.type === type).sort((a, b) => sort === 'price' ? a.price - b.price : 0); return <div className="shell inner"><div className="crumb"><Link href="/hotels">ค้นหาโรงแรม</Link><Icon name="right" size={13}/>{h.name}</div><section className="hotel-lead"><div className="lead-photo"><img src={h.img} alt={h.name}/></div><div className="lead-body"><span className="lead-kicker"><Icon name="pin" size={17}/>{h.area} · {h.city}</span><h1>{h.name}</h1><p>{h.description}</p><div className="lead-stats"><span><Icon name="ticket"/>{all.reduce((n, o) => n + o.available, 0)} ใบในระบบ</span><span><Icon name="users"/>{new Set(all.map(o => o.room)).size} ประเภทห้อง</span></div><Favorite id={h.id} state={state} mutate={mutate}/></div></section><div className="detail-layout"><section><div className="offer-heading"><div><h2>ประเภทห้องพัก</h2><p>เลือกห้องพักและแพ็กเกจที่เหมาะกับทริปของคุณ</p></div></div><div className="offer-tools"><div className="tabs">{[['', 'ทั้งหมด'], ['digital', 'E-Voucher'], ['paper', 'ฉบับกระดาษ']].map(([v, t]) => <button key={v} className={type === v ? 'active' : ''} onClick={() => setType(v)}>{t}</button>)}</div><label className="sorter"><Icon name="sort" size={16}/><select aria-label="เรียงข้อเสนอ" value={sort} onChange={e => setSort(e.target.value)}><option value="recommended">แนะนำ</option><option value="price">ราคาต่ำสุด</option></select><Icon name="chevron" size={14}/></label></div><div className="offers">{shown.length ? shown.map((o, i) => <article key={o.id} className="offer-row"><img className="room-thumb" src={o.reviewPhotos?.[0] ? '/api/review-photos/' + o.reviewPhotos[0] : h.img} alt={`รูปห้อง ${o.room}`} loading="lazy"/><div className="offer-main"><h3>{o.room}</h3><div className="minor-line"><Icon name="bed" size={16}/>{o.nights} คืน · {o.guests} คน · {typeText(o)}</div><Link className="text-link review-link" href={'/offers/' + o.id + '#review'}><Icon name="book" size={16}/> อ่านรีวิวและเงื่อนไข</Link></div><div className="offer-action"><small>เหลือ {o.available} ใบ</small><b>{money(o.price)}</b><Link className="blue-button" href={'/offers/' + o.id}>ดูรายละเอียด</Link></div></article>) : <Empty title="ยังไม่มีข้อเสนอประเภทนี้" body="ลองดูวอยเชอร์ประเภทอื่นหรือกลับมาใหม่ภายหลัง"/>}</div></section><aside className="safety"><span className="icon-tile"><Icon name="shield" size={25}/></span><h3>ซื้อผ่าน Let&apos;s Go Ja</h3><p>{state.config?.appEnv==="production"?"ชำระด้วยการโอนเข้าบัญชีกสิกรไทยและแนบสลิปให้แอดมินตรวจสอบ":"ระบบพักเงินจนกว่าคุณจะยืนยันว่าได้รับวอยเชอร์แล้ว"}</p><hr /><p><Icon name="calendar" size={17}/> หลังได้รับวอยเชอร์ ติดต่อโรงแรมเพื่อจองวันเข้าพักตามเงื่อนไขของใบที่ซื้อ</p>{state.config?.appEnv==='production'?null:<small>ข้อมูลราคาและวอยเชอร์จำลองสำหรับทดลองใช้งาน</small>}</aside></div></div>; }
+}) {
+    const [type, setType] = useState('');
+    const [sort, setSort] = useState('recommended');
+    const all = state.offers.filter(o => o.hotelId === h.id && available(o));
+    const shown = all.filter(o => !type || o.type === type)
+        .sort((a, b) => sort === 'price' ? a.price - b.price : 0);
+    const roomGroups = new Map<string, Offer[]>();
+    for (const offer of shown) {
+        const packages = roomGroups.get(offer.room);
+        if (packages) packages.push(offer);
+        else roomGroups.set(offer.room, [offer]);
+    }
+
+    return <div className="shell inner">
+        <div className="crumb"><Link href="/hotels">ค้นหาโรงแรม</Link><Icon name="right" size={13}/>{h.name}</div>
+        <section className="hotel-lead">
+            <div className="lead-photo"><img src={h.img} alt={h.name}/></div>
+            <div className="lead-body">
+                <span className="lead-kicker"><Icon name="pin" size={17}/>{h.area} · {h.city}</span>
+                <h1>{h.name}</h1><p>{h.description}</p>
+                <div className="lead-stats">
+                    <span><Icon name="ticket"/>{all.reduce((n, o) => n + o.available, 0)} ใบในระบบ</span>
+                    <span><Icon name="users"/>{new Set(all.map(o => o.room)).size} ประเภทห้อง</span>
+                </div>
+                <Favorite id={h.id} state={state} mutate={mutate}/>
+            </div>
+        </section>
+        <div className="detail-layout">
+            <section>
+                <div className="offer-heading"><div><h2>ประเภทห้องพัก</h2><p>เลือกห้องพักและแพ็กเกจที่เหมาะกับทริปของคุณ</p></div></div>
+                <div className="offer-tools">
+                    <div className="tabs">
+                        {([['', 'ทั้งหมด'], ['digital', 'E-Voucher'], ['paper', 'ฉบับกระดาษ']] as const).map(([value, label]) =>
+                            <button key={value} className={type === value ? 'active' : ''} onClick={() => setType(value)}>{label}</button>)}
+                    </div>
+                    <label className="sorter"><Icon name="sort" size={16}/>
+                        <select aria-label="เรียงข้อเสนอ" value={sort} onChange={e => setSort(e.target.value)}>
+                            <option value="recommended">แนะนำ</option><option value="price">ราคาต่ำสุด</option>
+                        </select><Icon name="chevron" size={14}/>
+                    </label>
+                </div>
+                <div className="offers">
+                    {roomGroups.size ? Array.from(roomGroups, ([room, batches]) => {
+                        const grouped = new Map<string, Offer[]>();
+                        for (const batch of batches) { const key=batchPackageKey(batch); const matches=grouped.get(key); if(matches) matches.push(batch); else grouped.set(key,[batch]); }
+                        const packages=Array.from(grouped.values()).map(lots=>lots.sort((a,b)=>a.expires.localeCompare(b.expires)||a.id.localeCompare(b.id)));
+                        return <section key={room} aria-label={'ประเภทห้อง ' + room} style={{ border: '1px solid var(--lgj-line)', borderRadius: 14, overflow: 'hidden', background: 'var(--lgj-surface)' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 14 }}>
+                                <img src={batches[0].reviewPhotos?.[0] ? '/api/review-photos/' + batches[0].reviewPhotos[0] : h.img}
+                                    alt={'รูปห้อง ' + room} loading="lazy" style={{ width: 76, height: 68, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }}/>
+                                <div><h3 style={{ margin: 0 }}>{room}</h3><small>{packages.length} แพ็กเกจให้เลือก</small></div>
+                            </div>
+                            {packages.map((lots, index) => {const o=lots[0], total=lots.reduce((n,lot)=>n+lot.available,0);return (
+                                <article key={o.id} className="offer-row" style={{ border: 0, borderTop: '1px solid var(--lgj-line)', borderRadius: 0, gap: 0 }}>
+                                    <div className="offer-main" style={{ padding: '14px 16px' }}>
+                                        <h4 style={{ margin: 0, fontSize: 15 }}>แพ็กเกจ {index + 1} · {o.nights} คืน · {o.guests} คน</h4>
+                                        <div className="minor-line"><Icon name="bed" size={16}/>{typeText(o)} · {o.breakfast ? 'รวมอาหารเช้า' : 'ไม่รวมอาหารเช้า'} · ใช้ถึง {date(o.expires)}</div>
+                                        <p style={{ margin: '8px 0 0', fontSize: 12, lineHeight: 1.5, color: 'var(--lgj-text-muted)', whiteSpace: 'pre-line' }}>
+                                            {o.terms.length > 180 ? o.terms.slice(0, 180) + '…' : o.terms}
+                                        </p>
+                                        <Link className="text-link review-link" href={'/offers/' + o.id + '#review'}><Icon name="book" size={16}/> อ่านรีวิวและเงื่อนไขทั้งหมด</Link>
+                                    </div>
+                                    <div className="offer-action">
+                                        <small>เหลือรวม {total} ใบ</small><b>{money(o.price)}</b>
+                                        <Link className="blue-button" href={'/offers/' + o.id}>ดูรายละเอียด</Link>
+                                    </div>
+                                </article>);})}
+                        </section>;}) : <Empty title="ยังไม่มีข้อเสนอประเภทนี้" body="ลองดูวอยเชอร์ประเภทอื่นหรือกลับมาใหม่ภายหลัง"/>}
+                </div>
+            </section>
+            <aside className="safety"><span className="icon-tile"><Icon name="shield" size={25}/></span>
+                <h3>ซื้อผ่าน Let&apos;s Go Ja</h3>
+                <p>{state.config?.appEnv === 'production' ? 'ชำระด้วยการโอนเข้าบัญชีกสิกรไทยและแนบสลิปให้แอดมินตรวจสอบ' : 'ระบบพักเงินจนกว่าคุณจะยืนยันว่าได้รับวอยเชอร์แล้ว'}</p>
+                <hr/>
+                <p><Icon name="calendar" size={17}/> หลังได้รับวอยเชอร์ ติดต่อโรงแรมเพื่อจองวันเข้าพักตามเงื่อนไขของใบที่ซื้อ</p>
+                {state.config?.appEnv === 'production' ? null : <small>ข้อมูลราคาและวอยเชอร์จำลองสำหรับทดลองใช้งาน</small>}
+            </aside>
+        </div>
+    </div>;
+}
 export function OfferDetail({ offer: o, state }: {
     offer: Offer;
     state: AppState;
@@ -32,4 +112,4 @@ export function OfferDetail({ offer: o, state }: {
 function PriceComparison({ comparison: c }: {
     comparison?: Record<string, unknown>;
 }) { if (!c)
-    return null; const savings = typeof c.savings === 'number' ? c.savings : null; return <div className="price-comparison"><small>ราคาเทียบจองตรง · {date(String(c.stayDate || ''))}</small>{savings !== null ? <><div className="amount"><span>จองตรงรวมค่าใช้จ่าย</span><b>{money(Number(c.directTotal))}</b></div><div className="amount"><span>วอยเชอร์รวมค่าใช้จ่าย</span><b>{money(Number(c.voucherTotal))}</b></div><p className={savings > 0 ? 'saving' : ''}>{savings > 0 ? `ประหยัด ${money(savings)} (${c.savingsPercent}%)` : savings === 0 ? 'ราคาเท่ากับจองตรง' : `สูงกว่าจองตรง ${money(-savings)}`}</p></> : <p className="mock-note">{String(c.reason || 'ยังไม่มีเรตที่เงื่อนไขตรงกัน')}</p>}{c.source ? <small>อ้างอิง {String(c.source)} · ตรวจ {date(String(c.checkedAt || ''))}</small> : null}</div>; }
+    return null; const savings = typeof c.savings === 'number' ? c.savings : null; return <div className="price-comparison"><small>ราคาเทียบจองตรง · {date(String(c.stayDate || ''))}</small>{savings !== null ? <><div className="amount"><span>จองตรงรวมค่าใช้จ่าย</span><b>{money(Number(c.directTotal))}</b></div><div className="amount"><span>วอยเชอร์รวมค่าใช้จ่าย</span><b>{money(Number(c.voucherTotal))}</b></div><p className={savings > 0 ? 'saving' : ''}>{savings > 0 ? `ประหยัด ${money(savings)} (${c.savingsPercent}%)` : savings === 0 ? 'ราคาเท่ากับจองตรง' : `สูงกว่าจองตรง ${money(-savings)}`}</p></> : <p className="mock-note">{String(c.reason || 'ยังไม่มีเรตที่เงื่อนไขตรงกัน')}</p>}</div>; }

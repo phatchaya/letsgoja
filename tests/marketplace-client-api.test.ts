@@ -26,11 +26,11 @@ for (const [name, badResponse] of [['HTML', html], ['truncated JSON', truncated]
     });
 }
 
-test('persistent malformed state fails after two attempts with a Thai message', async () => {
+test('persistent malformed state fails after bounded retries with a Thai message', async () => {
     let calls = 0;
     const transport = async () => { calls++; return Response.json({}); };
     await assert.rejects(loadMarketplace(new AbortController().signal, transport), /โหลดข้อมูล/);
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
 });
 
 test('a checkout receiving unreadable confirmation is never sent twice', async () => {

@@ -135,7 +135,7 @@ export async function seedWebDemoRows(client:PoolClient,catalog:Awaited<ReturnTy
   for(const o of catalog.offers){
     const old=(await client.query('select hotel_id,store_id,data from offers where id=$1',[o.id])).rows[0];
     if(old&&(old.hotel_id!==o.hotelId||old.store_id!==o.storeId||!old.data.terms?.startsWith('[DEMO /')))throw new WebDemoError('An existing offer conflicts with a reserved demo identity.');
-    const inserted=await client.query("insert into offers(id,hotel_id,store_id,status,room,price,quantity,type,expires,data) values($1,$2,$3,'approved',$4,$5,$6,$7,$8,$9) on conflict do nothing returning id",[o.id,o.hotelId,o.storeId,o.room,o.price,o.quantity,o.type,o.expires,JSON.stringify(o.data)]);
+    const inserted=await client.query("insert into offers(id,hotel_id,store_id,status,room,price,quantity,type,expires,data,private_cost) values($1,$2,$3,'approved',$4,$5,$6,$7,$8,$9,$10) on conflict do nothing returning id",[o.id,o.hotelId,o.storeId,o.room,o.price,o.quantity,o.type,o.expires,JSON.stringify(o.data),Math.round(o.price*0.8)]);
     if(inserted.rowCount)for(let n=1;n<=o.quantity;n++){
       const unitId=o.id+'-unit-'+n;
       const existing=(await client.query('select offer_id from voucher_units where id=$1',[unitId])).rows[0];

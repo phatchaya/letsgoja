@@ -6,11 +6,18 @@ const now = new Date('2026-12-02T05:00:00Z');
 const offer = {hotelId:'movenpick',room:'Deluxe',nights:1,guests:2,breakfast:true,weekend:false,expires:'2027-03-01',price:285000,shippingFee:0,mandatoryFees:0,blackouts:[],children:'สอบถามโรงแรม',bookingNotice:'7 วัน',transfer:'โอนได้'};
 const sales = (quantity:number,storeId='one',receivedAt='2026-12-01T18:00:00Z',price=280000) => ({snapshot:offer,quantity,storeId,receivedAt,createdAt:'2026-11-01T05:00:00Z',unitPrice:price,status:'received'});
 
-test('fee uses voucher subtotal and excludes shipping',()=>{
-  assert.deepEqual(amounts(285000,2,5000,1000),{subtotal:570000,shippingFee:5000,total:575000,fee:57000,net:518000});
+test('fee is charged on positive profit and excludes shipping',()=>{
+  assert.deepEqual(amounts(285000,2,5000,1000,200000),{subtotal:570000,shippingFee:5000,total:575000,fee:17000,net:558000});
+});
+test('fee is zero when cost equals or exceeds sale price',()=>{
+  assert.equal(amounts(285000,2,5000,1000,285000).fee,0);
+  assert.equal(amounts(285000,2,5000,1000,300000).fee,0);
+});
+test('profit commission aggregates all voucher units before rounding',()=>{
+  assert.equal(amounts(285000,3,0,1000,275000).fee,3000);
 });
 test('order totals outside PostgreSQL money capacity return a validation error',()=>{
-  assert.throws(()=>amounts(100000000,1000,0,1000),(error:any)=>error.status===400&&/สูงเกิน/.test(error.message));
+  assert.throws(()=>amounts(100000000,1000,0,1000,0),(error:any)=>error.status===400&&/สูงเกิน/.test(error.message));
 });
 test('seller median requires five vouchers from at least two stable stores',()=>{
   assert.equal(sellerComparison({reference:offer,offers:[],sales:[sales(4),sales(1,'two')],now}).median,280000);

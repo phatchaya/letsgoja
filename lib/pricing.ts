@@ -1,9 +1,9 @@
 import { voucherStayDays } from './voucher-details';
 
 /** All monetary arguments and return values are integer satang. */
-export function amounts(price:number,quantity:number,shippingFee:number,feeBps:number) {
-  for(const value of [price,quantity,shippingFee,feeBps]) if(!Number.isSafeInteger(value)||value<0) throw new Error('จำนวนเงินไม่ถูกต้อง');
-  const subtotal=price*quantity,fee=Math.round(subtotal*feeBps/10000),total=subtotal+shippingFee;
+export function amounts(price:number,quantity:number,shippingFee:number,feeBps:number,cost:number) {
+  for(const value of [price,quantity,shippingFee,feeBps,cost]) if(!Number.isSafeInteger(value)||value<0) throw new Error('จำนวนเงินไม่ถูกต้อง');
+  const subtotal=price*quantity,profit=Math.max(0,price-cost)*quantity,fee=Math.round(profit*feeBps/10000),total=subtotal+shippingFee;
   if(!Number.isSafeInteger(total)||!Number.isSafeInteger(fee)||total>2147483647||fee>2147483647) throw Object.assign(new Error('ยอดรวมสูงเกินวงเงินต่อออเดอร์ กรุณาลดจำนวนใบ'),{status:400});
   return {subtotal,shippingFee,total,fee,net:total-fee};
 }

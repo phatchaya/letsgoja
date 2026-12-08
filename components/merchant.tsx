@@ -9,13 +9,14 @@ import { reviewPhotoLimitMB, reviewPhotoLimitBytes } from '../lib/review-photo';
 import { stayDayLabels, voucherStayDays, type VoucherStayDay } from '../lib/voucher-details';
 import { DeliveryForm, OrderCard } from './transactions';
 import { SellerListings } from './seller-listings';
+import { parseVoucherSerialFile } from '../lib/voucher-serial-import';
 export function Merchant({ state, mutate }: {
     state: AppState;
     mutate: Mutate;
-}) { const [tab, setTab] = useState('orders'), [edit, setEdit] = useState<Offer | null | undefined>(undefined); if (state.me && !state.stores.some(s=>s.ownerId===state.me?.id&&s.type==='agency'&&s.status==='approved'))
+}) { const [tab, setTab] = useState('orders'), [edit, setEdit] = useState<Offer | null | undefined>(undefined), [template, setTemplate] = useState<Offer | null>(null), [copyTerms, setCopyTerms] = useState(false); if (state.me && !state.stores.some(s=>s.ownerId===state.me?.id&&s.type==='agency'&&s.status==='approved'))
     return <div className="shell inner"><Empty title="ศูนย์พาร์ตเนอร์" body="เข้าถึงได้เฉพาะเอเจนซี่ที่แอดมินอนุญาต" href="/hotels" label="กลับหน้าโรงแรม"/></div>; if (!state.me)
-    return <div className="shell inner"><AuthNeeded path="/merchant"/></div>; const store = state.stores.find(s => s.ownerId === state.me?.id); const orders = state.orders.filter(o => o.storeId === store?.id), offers = state.offers.filter(o => o.storeId === store?.id), held = orders.filter(o => ['paid', 'sent', 'disputed'].includes(o.status)).reduce((n, o) => n + o.total, 0), released = orders.filter(o => o.status === 'received').reduce((n, o) => n + o.net, 0); return <div className="shell inner"><Head title="ศูนย์พาร์ตเนอร์" body={store ? `${store.name} · ${storeTypeText(store.type)}` : 'สำหรับเอเจนซี่ที่ได้รับอนุญาต'}>{store?.status === 'approved' ? <button className="blue-button" onClick={() => { setEdit(null); setTab('editor'); }}><Icon name="plus" size={18}/> ตั้งราคาและลงขาย</button> : null}</Head>{!store || store.status !== 'approved' ? <><p className="notice">{!store ? 'เปิดร้านครีเอเตอร์ โรงแรม หรือเอเจนซี่ บัญชีนี้ยังใช้ซื้อวอยเชอร์ได้ตามปกติ' : store.status === 'pending' ? 'ส่งข้อมูลแล้ว กำลังรอแอดมินตรวจสอบร้าน' : `กรุณาแก้ไขข้อมูลร้าน: ${store.reason || 'ตรวจข้อมูลให้ครบแล้วส่งอีกครั้ง'}`}</p><StoreForm state={state} mutate={mutate}/></> : <><div className="metrics"><div className="metric"><Icon name="bag"/><div><small>ออเดอร์รอจัดส่ง</small><strong>{orders.filter(o => o.status === 'paid').length} รายการ</strong></div></div><div className="metric"><Icon name="shield"/><div><small>ยอดขายจำลองที่พักในระบบ</small><strong>{money(held)}</strong></div></div><div className="metric"><Icon name="wallet"/><div><small>รับสุทธิจำลองแล้ว</small><strong>{money(released)}</strong></div></div></div>{state.notifications?.length ? <div className="notice notification-box"><Icon name="bell"/><div><b>การแจ้งเตือนร้าน</b>{state.notifications.slice(0,4).map(n => <p key={n.id}>{n.orderId ? <Link href={'/orders/' + n.orderId}>{n.message || n.title || `มีการอัปเดตคำสั่งซื้อ ${n.orderId}`}</Link> : n.message || n.title}</p>)}</div></div> : null}<div className="tabs dashboard-tabs">{[['orders', `คำสั่งซื้อ (${orders.length})`], ['listings', `ประกาศ (${offers.length})`], ['store', 'โปรไฟล์พาร์ตเนอร์']].map(([key, label]) => <button key={key} onClick={() => setTab(key)} className={tab === key ? 'active' : ''}>{label}</button>)}</div>{tab === 'editor' ? <OfferEditor key={edit?.id || 'new'} initial={edit || undefined} state={state} mutate={mutate} onDone={() => { setEdit(undefined); setTab('listings'); }}/> : tab === 'store' ? <StoreForm state={state} mutate={mutate}/> : tab === 'listings' ? <SellerListings offers={offers} hotels={state.hotels} mutate={mutate} canChangePrice={state.settings.allowSellerPriceUpdates}
-      onEdit={offer=>{setEdit(offer);setTab('editor');}}/> : orders.length ? <div className="order-grid">{orders.map(o => <div key={o.id} className="stack"><OrderCard state={state} order={o}/>{o.status === 'paid' && o.allocationMode !== 'manual' ? <section className="panel"><DeliveryForm order={o} mutate={mutate}/></section> : null}</div>)}</div> : <Empty title="ยังไม่มีคำสั่งซื้อสำหรับร้าน" body="ออเดอร์ที่ชำระแล้วจะแสดงพร้อมแจ้งเตือนให้คุณจัดส่ง"/>}</>}</div>; }
+    return <div className="shell inner"><AuthNeeded path="/merchant"/></div>; const store = state.stores.find(s => s.ownerId === state.me?.id); const orders = state.orders.filter(o => o.storeId === store?.id), offers = state.offers.filter(o => o.storeId === store?.id), held = orders.filter(o => ['paid', 'sent', 'disputed'].includes(o.status)).reduce((n, o) => n + o.total, 0), released = orders.filter(o => o.status === 'received').reduce((n, o) => n + o.net, 0); return <div className="shell inner"><Head title="ศูนย์พาร์ตเนอร์" body={store ? `${store.name} · ${storeTypeText(store.type)}` : 'สำหรับเอเจนซี่ที่ได้รับอนุญาต'}>{store?.status === 'approved' ? <button className="blue-button" onClick={() => { setEdit(null); setTemplate(null); setCopyTerms(false); setTab('editor'); }}><Icon name="plus" size={18}/> ตั้งราคาและลงขาย</button> : null}</Head>{!store || store.status !== 'approved' ? <><p className="notice">{!store ? 'เปิดร้านครีเอเตอร์ โรงแรม หรือเอเจนซี่ บัญชีนี้ยังใช้ซื้อวอยเชอร์ได้ตามปกติ' : store.status === 'pending' ? 'ส่งข้อมูลแล้ว กำลังรอแอดมินตรวจสอบร้าน' : `กรุณาแก้ไขข้อมูลร้าน: ${store.reason || 'ตรวจข้อมูลให้ครบแล้วส่งอีกครั้ง'}`}</p><StoreForm state={state} mutate={mutate}/></> : <><div className="metrics"><div className="metric"><Icon name="bag"/><div><small>ออเดอร์รอจัดส่ง</small><strong>{orders.filter(o => o.status === 'paid').length} รายการ</strong></div></div><div className="metric"><Icon name="shield"/><div><small>ยอดขายจำลองที่พักในระบบ</small><strong>{money(held)}</strong></div></div><div className="metric"><Icon name="wallet"/><div><small>รับสุทธิจำลองแล้ว</small><strong>{money(released)}</strong></div></div></div>{state.notifications?.length ? <div className="notice notification-box"><Icon name="bell"/><div><b>การแจ้งเตือนร้าน</b>{state.notifications.slice(0,4).map(n => <p key={n.id}>{n.orderId ? <Link href={'/orders/' + n.orderId}>{n.message || n.title || `มีการอัปเดตคำสั่งซื้อ ${n.orderId}`}</Link> : n.message || n.title}</p>)}</div></div> : null}<div className="tabs dashboard-tabs">{[['orders', `คำสั่งซื้อ (${orders.length})`], ['listings', `ประกาศ (${offers.length})`], ['store', 'โปรไฟล์พาร์ตเนอร์']].map(([key, label]) => <button key={key} onClick={() => setTab(key)} className={tab === key ? 'active' : ''}>{label}</button>)}</div>{tab === 'editor' ? <OfferEditor key={edit?.id || (template?.id + (copyTerms ? ':copy' : ':new')) || 'new'} initial={edit || undefined} template={template || undefined} copyTerms={copyTerms} state={state} mutate={mutate} onDone={() => { setEdit(undefined); setTemplate(null); setTab('listings'); }}/> : tab === 'store' ? <StoreForm state={state} mutate={mutate}/> : tab === 'listings' ? <SellerListings offers={offers} hotels={state.hotels} mutate={mutate} canChangePrice={state.settings.allowSellerPriceUpdates}
+      onEdit={offer=>{setEdit(offer);setTemplate(null);setTab('editor');}} onNewBatch={offer=>{setEdit(null);setTemplate(offer);setCopyTerms(false);setTab('editor');}} onCopyBatch={offer=>{setEdit(null);setTemplate(offer);setCopyTerms(true);setTab('editor');}}/> : orders.length ? <div className="order-grid">{orders.map(o => <div key={o.id} className="stack"><OrderCard state={state} order={o}/>{o.status === 'paid' && o.allocationMode !== 'manual' ? <section className="panel"><DeliveryForm order={o} mutate={mutate}/></section> : null}</div>)}</div> : <Empty title="ยังไม่มีคำสั่งซื้อสำหรับร้าน" body="ออเดอร์ที่ชำระแล้วจะแสดงพร้อมแจ้งเตือนให้คุณจัดส่ง"/>}</>}</div>; }
 function StoreForm({ state, mutate }: {
     state: AppState;
     mutate: Mutate;
@@ -55,47 +56,51 @@ type Draft = {
     cost: string; dispatchDays: number; shippingFeeType: string; deliveryMode: string;
     resaleConfirmed: boolean; publishOnApproval: boolean;
 };
-export function OfferEditor({ initial, state, mutate, onDone }: {
+export function OfferEditor({ initial, template, copyTerms = false, state, mutate, onDone }: {
     initial?: Offer;
+    template?: Offer;
+    copyTerms?: boolean;
     state: AppState;
     mutate: Mutate;
     onDone: () => void;
 }) {
     const store = state.stores.find(s => s.ownerId === state.me?.id);
+    const seed = initial ?? (copyTerms ? template : undefined);
     const [draft, setDraft] = useState<Draft>(() => ({
-        hotelId: initial?.hotelId ?? '', room: initial?.room ?? '',
-        price: (initial?.price ?? 0) / 100, quantity: initial?.quantity ?? 0,
-        type: initial?.type ?? 'digital', nights: initial?.nights ?? 0, guests: initial?.guests ?? 0,
-        breakfast: initial?.breakfast ?? '', weekend: initial?.weekend ?? '',
-        expires: initial?.expires ?? '', validFrom: initial?.validFrom ?? '',
-        stayDays: initial?.stayDays ?? [], stayExclusions: initial?.stayExclusions ?? '',
-        bookingEmail: initial?.bookingEmail ?? '', terms: initial?.terms ?? '',
-        review: initial?.review ?? '', reviewOwner: initial?.reviewOwner ?? store?.reviewOwner ?? '',
-        source: initial?.source ?? store?.source ?? '', blackouts: initial?.blackouts?.join(', ') ?? '',
-        mandatoryFees: initial?.mandatoryFees == null ? '' : String(initial.mandatoryFees / 100),
-        shippingFee: (initial?.shippingFee ?? 0) / 100, children: initial?.children ?? '',
-        bookingNotice: initial?.bookingNotice ?? '', transfer: initial?.transfer ?? '',
-        rooms: initial?.rooms ?? 1, childCount: initial?.childCount ?? 0,
-        inclusions: initial?.inclusions ?? '', bookBy: initial?.bookBy ?? '', cancellationTerms: initial?.cancellationTerms ?? '',
-        weekendSurcharge: (initial?.weekendSurcharge ?? 0)/100, extraBedCharge: (initial?.extraBedCharge ?? 0)/100,
-        childSurcharge: (initial?.childSurcharge ?? 0)/100, cost: initial?.cost == null ? '' : String(initial.cost / 100),
-        dispatchDays: initial?.dispatchDays ?? 0, shippingFeeType: initial?.shippingFeeType ?? 'per-order',
-        deliveryMode: initial?.deliveryMode ?? 'manual',
+        hotelId: seed?.hotelId ?? template?.hotelId ?? '', room: seed?.room ?? template?.room ?? '',
+        price: (seed?.price ?? 0) / 100, quantity: initial?.quantity ?? 0,
+        type: seed?.type ?? 'digital', nights: seed?.nights ?? 0, guests: seed?.guests ?? 0,
+        breakfast: seed?.breakfast ?? '', weekend: seed?.weekend ?? '',
+        expires: seed?.expires ?? '', validFrom: seed?.validFrom ?? '',
+        stayDays: seed?.stayDays ?? [], stayExclusions: seed?.stayExclusions ?? '',
+        bookingEmail: seed?.bookingEmail ?? '', terms: seed?.terms ?? '',
+        review: seed?.review ?? '', reviewOwner: seed?.reviewOwner ?? store?.reviewOwner ?? '',
+        source: seed?.source ?? store?.source ?? '', blackouts: seed?.blackouts?.join(', ') ?? '',
+        mandatoryFees: seed?.mandatoryFees == null ? '' : String(seed.mandatoryFees / 100),
+        shippingFee: (seed?.shippingFee ?? 0) / 100, children: seed?.children ?? '',
+        bookingNotice: seed?.bookingNotice ?? '', transfer: seed?.transfer ?? '',
+        rooms: seed?.rooms ?? 1, childCount: seed?.childCount ?? 0,
+        inclusions: seed?.inclusions ?? '', bookBy: seed?.bookBy ?? '', cancellationTerms: seed?.cancellationTerms ?? '',
+        weekendSurcharge: (seed?.weekendSurcharge ?? 0)/100, extraBedCharge: (seed?.extraBedCharge ?? 0)/100,
+        childSurcharge: (seed?.childSurcharge ?? 0)/100, cost: seed?.cost == null ? '' : String(seed.cost / 100),
+        dispatchDays: seed?.dispatchDays ?? 0, shippingFeeType: seed?.shippingFeeType ?? 'per-order',
+        deliveryMode: seed?.deliveryMode ?? 'manual',
         resaleConfirmed: initial?.resaleConfirmed ?? false, publishOnApproval: initial?.publishOnApproval ?? true,
         ...initial?.draftData,
     }));
-    const [hotelQuery, setHotelQuery] = useState(() => state.hotels.find(h=>h.id===(initial?.draftData?.hotelId??initial?.hotelId))?.name??'');
+    const [hotelQuery, setHotelQuery] = useState(() => state.hotels.find(h=>h.id===(initial?.draftData?.hotelId??seed?.hotelId??template?.hotelId))?.name??'');
     const [hotelSuggestionsOpen,setHotelSuggestionsOpen] = useState(false);
     const [hotelSuggestionIndex,setHotelSuggestionIndex] = useState(0);
     const [hotelError,setHotelError] = useState('');
     const [dirty, setDirty] = useState(false);
     const [preview, setPreview] = useState(false), [busy, setBusy] = useState(false);
-    const [savedPhotos, setSavedPhotos] = useState<string[]>(initial?.reviewPhotos ?? []);
+    const [savedPhotos, setSavedPhotos] = useState<string[]>(initial?.reviewPhotos ?? template?.reviewPhotos ?? []);
     const [newPhotos, setNewPhotos] = useState<File[]>([]);
     const [photoError, setPhotoError] = useState('');
     const [voucherFiles, setVoucherFiles] = useState<File[]>([]);
     const [voucherSerials,setVoucherSerials]=useState<Map<File,string>>(new Map());
     const [voucherError, setVoucherError] = useState('');
+    const [bulkSerials,setBulkSerials] = useState('');
     const [uploadCount, setUploadCount] = useState(0);
     const uploadBatch = useRef<Awaited<ReturnType<typeof uploadVoucherFiles>> | null>(null);
     const storedVoucherCount = initial?.voucherFileCount ?? 0;
@@ -111,6 +116,13 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
         setVoucherFiles(files);
         setVoucherError('');
     }
+    function assignSerials(serials:string[]) {
+        if(serials.length!==voucherFiles.length){setVoucherError(`เลข No. ต้องมี ${voucherFiles.length} รายการให้ตรงกับไฟล์ที่แนบ`);return;}
+        const normalized=serials.map(value=>value.trim());
+        if(normalized.some(value=>!value||value.length>200)||new Set(normalized.map(value=>value.toUpperCase())).size!==normalized.length){setVoucherError('เลข No. วอยเชอร์ต้องครบและไม่ซ้ำกัน');return;}
+        setVoucherSerials(new Map(voucherFiles.map((file,index)=>[file,normalized[index]])));
+        setVoucherError('');setDirty(true);
+    }
     function set<K extends keyof Draft>(name: K, value: Draft[K]) {
         setDirty(true);
         setDraft(d => ({ ...d, [name]: value }));
@@ -123,7 +135,10 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
         });
     }
     const hotel = state.hotels.find(h => h.id === draft.hotelId);
-    const fee = Math.round(draft.price * 100 * (state.settings.feeBps) / 10000);
+    const costSatang = draft.cost === '' ? null : Math.round(Number(draft.cost) * 100);
+    const profitPerUnit = costSatang === null ? null : Math.max(0, draft.price * 100 - costSatang);
+    const fee = profitPerUnit === null ? null : Math.round(profitPerUnit * state.settings.feeBps / 10000);
+    const totalFee = profitPerUnit === null ? null : Math.round(profitPerUnit * draft.quantity * state.settings.feeBps / 10000);
     useEffect(() => {
         if (!dirty) return;
         const warn = (event: BeforeUnloadEvent) => {event.preventDefault();event.returnValue='';};
@@ -156,7 +171,7 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
     function chooseHotel(id:string,name:string){
         set('hotelId',id);setHotelQuery(name);setHotelSuggestionsOpen(false);setHotelError('');setHotelSuggestionIndex(0);
     }
-    const offer = { ...draft, price: Math.round(draft.price * 100), storeName: store?.name || '', blackouts: draft.blackouts.split(',').map(s => s.trim()).filter(Boolean) } as unknown as Offer; return <><Head title={initial ? 'แก้ไขประกาศวอยเชอร์' : 'ตั้งราคาวอยเชอร์'} body="เทียบเงื่อนไขใกล้กัน เลือกราคาของคุณ และตรวจตัวอย่างก่อนส่ง"><Demo /></Head><form className="offer-editor split-grid" onSubmit={e => {
+    const offer = { ...draft, price: Math.round(draft.price * 100), storeName: store?.name || '', blackouts: draft.blackouts.split(',').map(s => s.trim()).filter(Boolean) } as unknown as Offer; return <><Head title={initial ? 'แก้ไขประกาศวอยเชอร์' : 'ตั้งราคาวอยเชอร์'} body="กำหนดราคาและต้นทุน แล้วตรวจตัวอย่างก่อนส่ง"><Demo /></Head><form className="offer-editor split-grid" onSubmit={e => {
         e.preventDefault();
         if (!draft.hotelId){setHotelError('กรุณาเลือกโรงแรมจากรายการที่แนะนำ');document.getElementById('seller-hotel-name')?.focus();return;}
         if (!vouchersReady) {
@@ -222,6 +237,7 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
             }}/>
         <p id="voucher-files-count" aria-live="polite">{validVoucherCount ? `แนบแล้ว ${voucherCount} / ${draft.quantity} ไฟล์` : 'ระบุจำนวนใบทั้งหมดก่อนเลือกไฟล์'}</p>
         {voucherError ? <p className="error" role="alert">{voucherError}</p> : null}
+        {voucherFiles.length ? <div className="stack"><label htmlFor="bulk-voucher-numbers">วางเลข No. หลายรายการ (บรรทัดละ 1 เลข เรียงตามไฟล์ด้านล่าง)</label><textarea id="bulk-voucher-numbers" rows={4} value={bulkSerials} onChange={e=>setBulkSerials(e.target.value)} placeholder="No. ใบที่ 1&#10;No. ใบที่ 2"/><div className="actions"><button type="button" className="secondary button" onClick={()=>assignSerials(bulkSerials.split(/\r?\n/).map(value=>value.trim()).filter(Boolean))}>จับคู่เลขกับไฟล์</button><label>นำเข้า CSV/Excel<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;try{assignSerials(await parseVoucherSerialFile(file));}catch(error){setVoucherError(error instanceof Error?error.message:'อ่านไฟล์เลข No. ไม่สำเร็จ');}}}/></label></div><small className="muted">ตรวจเลขที่แสดงคู่กับชื่อไฟล์แต่ละใบก่อนส่งให้แอดมิน</small></div> : null}
         {voucherFiles.length ? <ul className="stack">{voucherFiles.map((file, index) => (
             <li key={`${file.name}-${index}`}>
                 {file.name}{' '}
@@ -240,10 +256,10 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
             <label className="check-field"><input type="checkbox" checked={draft.publishOnApproval} onChange={e=>set('publishOnApproval',e.target.checked)}/>เปิดขายเมื่อผ่านการตรวจ</label>
         </section>
     </>
-    </div><aside className="stack pricing-sidebar">    <section className="panel stack"><h2>ตั้งราคาของคุณ</h2><Field label="ราคาขายต่อใบ (บาท)">{input('price', 'number', { min: 1, max: 1000000, step: '0.01', required: true })}</Field><div className="actions"><button type="button" className="secondary button" disabled={!draft.price} onClick={() => set('price', Math.max(1, draft.price - 50))}>−50 บาท</button><button type="button" className="secondary button" onClick={() => set('price', draft.price + 50)}>+50 บาท</button></div><p className="muted">ตั้งราคาได้เอง แม้สูงหรือต่ำกว่าราคาอ้างอิง</p><hr /><Amount label="ราคาขายต่อใบ" value={draft.price ? money(Math.round(draft.price * 100)) : '—'}/><Amount label={`ค่าฝากขาย ${(state.settings.feeBps) / 100}%`} value={draft.price ? money(fee) : '—'}/><Amount label="รับสุทธิจำลองต่อใบ" value={draft.price ? money(Math.round(draft.price * 100) - fee) : '—'} total/>
+    </div><aside className="stack pricing-sidebar">    <section className="panel stack"><h2>ตั้งราคาของคุณ</h2><Field label="ราคาขายต่อใบ (บาท)">{input('price', 'number', { min: 1, max: 1000000, step: '0.01', required: true })}</Field><div className="actions"><button type="button" className="secondary button" disabled={!draft.price} onClick={() => set('price', Math.max(1, draft.price - 50))}>−50 บาท</button><button type="button" className="secondary button" onClick={() => set('price', draft.price + 50)}>+50 บาท</button></div><p className="muted">ค่าฝากขายคิด {state.settings.feeBps / 100}% จากกำไร (ราคาขายหักต้นทุนต่อใบ)</p><hr /><Amount label="ราคาขายต่อใบ" value={draft.price ? money(Math.round(draft.price * 100)) : '—'}/><Amount label={`ค่าฝากขาย ${state.settings.feeBps / 100}% ของกำไร`} value={fee === null ? 'ระบุต้นทุนก่อน' : money(fee)}/><Amount label="ยอดรับหลังหักค่าฝากขายต่อใบ" value={fee === null ? 'ระบุต้นทุนก่อน' : money(Math.round(draft.price * 100) - fee)} total/>
 
         <Field label="จำนวนใบทั้งหมด">{input('quantity','number',{min:1,max:1000,required:true})}</Field>
-        <Field label="ต้นทุนต่อใบ (บาท) เฉพาะร้าน">{input('cost','number',{min:0,step:'0.01'})}</Field>
+        <Field label="ต้นทุนต่อใบ (บาท) เฉพาะร้าน">{input('cost','number',{min:0,step:'0.01',required:true})}</Field>
         <Field label="ค่าบังคับเพิ่มเติมต่อใบ (บาท)">{input('mandatoryFees','number',{min:0,step:'0.01'})}</Field>
         {draft.type==='paper' ? <div className="form-grid">
             <Field label="ค่าจัดส่ง (บาท)">{input('shippingFee','number',{min:0,step:'0.01',required:true})}</Field>
@@ -252,7 +268,7 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
             <Field label="จำนวนวันเตรียมจัดส่ง">{input('dispatchDays','number',{min:0,max:60})}</Field>
         </div> : <Field label="การส่ง E-Voucher"><select value={draft.deliveryMode} onChange={e=>set('deliveryMode',e.target.value)}>
             <option value="manual">ผู้ขายส่งมอบ</option>{state.config?.appEnv==='local'&&<option value="auto">อัตโนมัติในระบบทดสอบ</option>}</select></Field>}
-        <Amount label="ประมาณการยอดสุทธิรวม" value={money((Math.round(draft.price*100)-fee)*draft.quantity)} />
+        <Amount label="ประมาณการยอดรับรวมหลังค่าฝากขาย" value={totalFee === null ? 'ระบุต้นทุนก่อน' : money(draft.price * 100 * draft.quantity + (draft.type === 'paper' ? Math.round(draft.shippingFee * 100) * (draft.shippingFeeType === 'per-item' ? draft.quantity : 1) : 0) - totalFee)} />
         </section><div className="actions">
         {(!initial||initial.status==='draft') && <button type="button" className="secondary button" disabled={busy} onClick={()=>{if(!(voucherFiles.length||newPhotos.length)||window.confirm('ฉบับร่างจะเก็บข้อมูลที่กรอก กรุณาเลือกไฟล์อีกครั้งเมื่อกลับมาแก้ไข'))void saveDraft();}}>บันทึกฉบับร่าง</button>}
         <button className="blue-button" disabled={busy}>ตรวจตัวอย่างประกาศ</button>
@@ -280,7 +296,7 @@ export function OfferEditor({ initial, state, mutate, onDone }: {
     }
     const uploaded: string[] = [];
     for (const file of newPhotos) { const response = await fetch('/api/review-photos', { method: 'POST', headers: { 'Content-Type': file.type, 'x-csrf-token': state.csrf || '' }, body: file }); const data = await response.json(); if (!response.ok) { setPhotoError(data.error || 'อัปโหลดรูปไม่สำเร็จ'); setPreview(false); return; } uploaded.push(data.key); }
-    const result = await mutate('offer.save', { ...draft, reviewPhotos: [...savedPhotos, ...uploaded], offerId: batch?.offerId ?? initial?.id, voucherUploadToken: batch?.token, voucherSerials:voucherFiles.map(file=>voucherSerials.get(file)||''), price: Math.round(draft.price * 100), shippingFee: Math.round(draft.shippingFee * 100),
+    const result = await mutate('offer.save', { ...draft, reviewPhotos: [...savedPhotos, ...uploaded], photoSourceOfferId:!initial?template?.id:undefined, offerId: batch?.offerId ?? initial?.id, voucherUploadToken: batch?.token, voucherSerials:voucherFiles.map(file=>voucherSerials.get(file)||''), price: Math.round(draft.price * 100), shippingFee: Math.round(draft.shippingFee * 100),
         cost: draft.cost==='' ? null : Math.round(Number(draft.cost)*100),
         weekendSurcharge: Math.round(draft.weekendSurcharge*100), extraBedCharge: Math.round(draft.extraBedCharge*100),
         childSurcharge: Math.round(draft.childSurcharge*100), mandatoryFees: draft.mandatoryFees === '' ? null : Math.round(Number(draft.mandatoryFees) * 100), blackouts: offer.blackouts });

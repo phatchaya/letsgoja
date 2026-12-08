@@ -11,12 +11,14 @@ function displayStatus(offer: Offer) {
     return offer.status === 'approved' ? (offer.available ? 'active' : 'sold-out') : offer.status;
 }
 
-export function SellerListings({ offers, hotels, mutate, onEdit, canChangePrice }: {
+export function SellerListings({ offers, hotels, mutate, onEdit, onNewBatch, onCopyBatch, canChangePrice }: {
     canChangePrice?: boolean;
     offers: Offer[];
     hotels: Hotel[];
     mutate: Mutate;
     onEdit: (offer: Offer) => void;
+    onNewBatch: (offer: Offer) => void;
+    onCopyBatch: (offer: Offer) => void;
 }) {
     const [query,setQuery] = useState('');
     const [hotelId,setHotel] = useState('');
@@ -61,7 +63,9 @@ export function SellerListings({ offers, hotels, mutate, onEdit, canChangePrice 
         return <div className="actions">
             {['active','sold-out'].includes(displayStatus(offer)) && <Link href={'/offers/'+offer.id}>ดูประกาศ</Link>}
             {!['archived','suspended'].includes(offer.status) && <button type="button" className="text-link" onClick={()=>onEdit(offer)}>{offer.status==='draft'?'แก้ไขและส่งตรวจ':'แก้ไข'}</button>}
-            <button type="button" disabled={busy} className="text-link" onClick={()=>action('duplicate',offer)}>ทำสำเนา</button>
+            {!['archived','suspended'].includes(offer.status) && <button type="button" className="text-link" onClick={()=>onEdit(offer)}>เติมล็อตเดิม</button>}
+            <button type="button" className="text-link" onClick={()=>onCopyBatch(offer)}>คัดลอกล็อต</button>
+            <button type="button" className="text-link" onClick={()=>onNewBatch(offer)}>Add Voucher Stock</button>
             {canChangePrice&&['approved','paused','ready'].includes(offer.status)&&
                 <button type="button" disabled={busy} className="text-link" onClick={()=>action('price',offer)}>เปลี่ยนราคา</button>}
             {offer.status==='approved' && <button type="button" disabled={busy} className="text-link" onClick={()=>action('pause',offer)}>หยุดขาย</button>}
@@ -80,7 +84,7 @@ export function SellerListings({ offers, hotels, mutate, onEdit, canChangePrice 
     }
 
     function inventory(offer:Offer) {
-        return <><span>พร้อมขาย {offer.status==='approved'?offer.available:0}</span><br/><span>จอง {offer.reservedCount??0} · ขายแล้ว {offer.soldCount??0}</span>
+        return <><span>พร้อมขาย {offer.status==='approved'?offer.available:0}</span><br/><span>จอง {offer.reservedCount??0} · ขายแล้ว {offer.soldCount??0} · หมดอายุ {offer.expiredCount??0}</span>
             {Boolean(offer.verificationCount) && <><br/><span>รอตรวจ {offer.verificationCount}</span></>}</>;
     }
 

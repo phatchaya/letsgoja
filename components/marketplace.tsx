@@ -30,7 +30,8 @@ export default function Marketplace() {
                 setLoadError('');
             }
         } catch (err) {
-            if (activeLoad.current === controller) setLoadError((err as Error).message);
+            // Background polling must never replace a usable snapshot with a transient toast.
+            if (activeLoad.current === controller && !background) setLoadError((err as Error).message);
         } finally {
             clearTimeout(timeout);
             if (activeLoad.current === controller) {

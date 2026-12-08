@@ -32,6 +32,7 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
     await query("update stores set type='agency' where owner_id='seller'");
     await t.test('idempotent seed gives exact catalog and private evidence is absent publicly',async()=>{
       const state=await snapshot();assert.equal(state.hotels.length,10);assert.equal(state.offers.length,24);
+      assert.equal((await query('select count(*)::int n from offers where room_type_id is null')).rows[0].n,0,'existing offers share backfilled room masters');
       assert.equal(state.offers.reduce((n:number,o:any)=>n+o.available,0),49);
       assert.equal(state.offers.filter((o:any)=>o.hotelId==='movenpick').reduce((n:number,o:any)=>n+o.available,0),10);
       assert.equal(state.stores.length,0,'partner records are never public');assert.ok(!JSON.stringify(state).includes('หลักฐานจำลองส่วนตัว'));assert.equal(state.orders.length,0);
@@ -47,6 +48,14 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
         assert.equal(state.offers.filter((o:any)=>o.hotelId==='movenpick').reduce((n:number,o:any)=>n+o.available,0),7);
         await assert.rejects(buy(),/หมดอายุ/);
       }finally{await query("update offers set expires=$1 where id='movenpick-1'",[before]);}
+    });
+    await t.test('uncosted approved offers are hidden publicly and cannot be purchased',async()=>{
+      const before=(await query("select private_cost from offers where id='movenpick-1'")).rows[0].private_cost;
+      try{
+        await query("update offers set private_cost=null where id='movenpick-1'");
+        assert.equal((await snapshot()).offers.some((o:any)=>o.id==='movenpick-1'),false);
+        await assert.rejects(buy(),/ต้นทุน/);
+      }finally{await query("update offers set private_cost=$1 where id='movenpick-1'",[before]);}
     });
     await t.test('admin rates require explicit children, booking and transfer terms',async()=>{
       const rate={hotelId:'movenpick',room:'Deluxe Sea View',price:450000,stayDate:'2027-01-01',validUntil:'2027-01-31',source:'ข้อมูลจำลองโรงแรม',nights:1,guests:2,breakfast:true,weekend:false,blackouts:[],mandatoryComplete:true,children:'สอบถามโรงแรม',bookingNotice:'7 วัน',transfer:'โอนได้'};
@@ -81,9 +90,9 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       await assert.rejects(perform('order.receive',{orderId},'admin'),/ไม่มีสิทธิ์/);
       await perform('settings.save',{feeBps:1500},'admin');
       await perform('order.receive',{orderId});await perform('order.receive',{orderId});
-      const order=(await query('select * from orders where id=$1',[orderId])).rows[0];assert.equal(order.fee_bps,1000);assert.equal(order.fee,29900);assert.equal(order.net,269100);
+      const order=(await query('select * from orders where id=$1',[orderId])).rows[0];assert.equal(order.fee_bps,1000);assert.equal(order.fee,5980);assert.equal(order.net,293020);
       const ledger=(await query('select kind,amount from ledger where order_id=$1 order by kind',[orderId])).rows;
-      assert.deepEqual(ledger,[{kind:'fee',amount:29900},{kind:'hold',amount:299000},{kind:'payout',amount:269100}]);
+      assert.deepEqual(ledger,[{kind:'fee',amount:5980},{kind:'hold',amount:299000},{kind:'payout',amount:293020}]);
       assert.equal((await query('select count(*)::int n from payments where order_id=$1',[orderId])).rows[0].n,1);
     });
     await t.test('failed and expired reservations release once; late payments never revive stock',async()=>{
@@ -142,6 +151,8 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
         ...base, ...voucherDetails, offerId:undefined, quantity:2, resaleConfirmed:true,
         rawOcr:'PRIVATE-SAMPLE', voucherNumber:'PRIVATE-NUMBER', deliveryMode:'auto', cost:10000,
       };
+      const withoutCost={...input,cost:null};
+      await assert.rejects(perform('offer.save',withoutCost,'seller'),/ต้นทุน/);
       await assert.rejects(perform('offer.save', input, 'seller'), /แนบไฟล์วอยเชอร์ให้ครบ 2 ไฟล์/);
       const secret = getEnv().sessionSecret;
       const voucherUploadToken = createVoucherBatch('seller', 'offer-private-docs-test', 2, secret);
@@ -162,6 +173,8 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
         else runtime[context] = previousContext;
       }
       assert.equal((await snapshot(users.seller)).offers.find((o:any)=>o.id===offer.offerId)?.voucherFileCount,2);
+      const roomMaster=(await query('select room_type_id from offers where id=$1',[offer.offerId])).rows[0].room_type_id;
+      assert.equal(roomMaster,(await query('select room_type_id from offers where id=$1',[base.id])).rows[0].room_type_id,'new lot reuses the room master');
       assert.equal((await snapshot()).offers.some((o:any)=>o.id===offer.offerId),false);
       await assert.rejects(perform('offer.review',{...offer,status:'approved',reason:''},'admin'),/ตรวจไฟล์วอยเชอร์/);
       const review=(await snapshot(users.admin)).offers.find((o:any)=>o.id===offer.offerId);
@@ -181,8 +194,7 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       assert.equal((await perform('order.pay',ordered)).status,'paid');
       assert.equal((await perform('order.pay',ordered)).status,'paid');
       const selectable=(await query("select id from voucher_units where offer_id=$1 and status='available' order by id",[offer.offerId])).rows;
-      await assert.rejects(perform('order.send',{...ordered,unitIds:[selectable[0].id]},'seller'),/แอดมิน/);
-      await perform('order.send',{...ordered,unitIds:[selectable[0].id]},'admin');
+      await perform('order.send',{...ordered,unitIds:[selectable[0].id]},'seller');
       assert.equal((await perform('order.send',{...ordered,unitIds:[selectable[0].id]},'admin')).status,'sent');
       assert.equal((await snapshot(users.buyer)).orders.find((o:any)=>o.id===ordered.orderId).delivery.fileCount,1);
       assert.equal((await snapshot(users.seller)).orders.find((o:any)=>o.id===ordered.orderId).delivery.fileCount,0);
@@ -214,7 +226,8 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       // Buyers never see partner identity in public offers or their own orders.
       for (const leaked of ['storeId','storeName','reviewOwner','source']) assert.equal(published[leaked],undefined);
       const buyerOrder=(await snapshot(users.buyer)).orders.find((o:any)=>o.id===ordered.orderId);
-      assert.equal(buyerOrder.storeId,undefined);assert.equal(buyerOrder.snapshot.storeName,undefined);assert.equal(buyerOrder.snapshot.storeId,undefined);
+      assert.equal(buyerOrder.storeId,undefined);assert.equal(buyerOrder.snapshot.storeName,undefined);assert.equal(buyerOrder.snapshot.storeId,undefined);assert.equal(buyerOrder.snapshot.cost,undefined);
+      assert.equal((await query('select snapshot from orders where id=$1',[ordered.orderId])).rows[0].snapshot.cost,input.cost);
       assert.equal((await snapshot(users.buyer)).stores.length,0);
       assert.ok((await snapshot(users.seller)).orders.find((o:any)=>o.id===ordered.orderId).storeId);
       // Admin stock search by exact printed No. and delivery history.
@@ -225,7 +238,7 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       assert.deepEqual(exact.map((i:any)=>i.id),[deliveredUnit[0].id]);
       assert.equal((await adminVoucherStock({no:'NOT-A-REAL-NO'})).items.length,0);
       const history=(await adminDeliveryHistory({q:ordered.orderId})).items;
-      assert.equal(history.length,1);assert.deepEqual(history[0].numbers,[deliveredUnit[0].number]);assert.match(history[0].dispatchedBy??'',/admin/i);
+      assert.equal(history.length,1);assert.deepEqual(history[0].numbers,[deliveredUnit[0].number]);assert.match(history[0].dispatchedBy??'',/seller/i);
       // A delivered No. cannot be assigned to another order; a resend reuses the original No.
       const second=await buy(offer.offerId);await perform('order.pay',second);
       assert.equal((await snapshot()).offers.find((o:any)=>o.id===offer.offerId).available,1);
@@ -245,6 +258,33 @@ test('PostgreSQL marketplace transactions, authorization, inventory and ledger',
       const resent=(await adminDeliveryHistory({q:ordered.orderId})).items;
       assert.equal(resent.length,2);assert.equal(resent[0].resend,true);
       await assert.rejects(perform('settings.save',{feeBps:0},'buyer'),/ผู้ดูแล/);
+    });
+    await t.test('equivalent batches reserve together and deliver only their reserved serials',async()=>{
+      const {sealSerial}=await import('../lib/voucher-serial');
+      const source='offer-private-docs-test';
+      for(const [index,cost] of [[1,50000],[2,70000]] as const){
+        const offerId=`batch-multi-${index}`;
+        await query(`insert into offers(id,hotel_id,store_id,status,room,price,quantity,type,expires,data,private_cost)
+          select $1,hotel_id,store_id,'approved',room,price,2,type,expires,data,$2 from offers where id=$3`,[offerId,cost,source]);
+        for(let slot=1;slot<=2;slot++){
+          const unitId=`unit-multi-${index}-${slot}`,serial=sealSerial(`MULTI-${index}-${slot}`,unitId);
+          await query(`insert into voucher_units(id,offer_id,status,document_key,storage_driver,document_fingerprint,private_serial,private_serial_hash,reviewed_at)
+            values($1,$2,'available',$3,'r2',$4,$5,$6,now())`,[unitId,offerId,`voucher/multi-${index}/${slot}`,`multi-${index}-${slot}`,serial.sealed,serial.fingerprint]);
+        }
+      }
+      const order=await buy('batch-multi-1',3);
+      assert.deepEqual((await query('select offer_id,quantity from order_lots where order_id=$1 order by offer_id',[order.orderId])).rows,
+        [{offer_id:'batch-multi-1',quantity:2},{offer_id:'batch-multi-2',quantity:1}]);
+      const placed=(await query('select unit_price,fee,snapshot from orders where id=$1',[order.orderId])).rows[0];
+      assert.equal(placed.fee,Math.round(Math.max(0,placed.unit_price-50000)*2*0.1)+Math.round(Math.max(0,placed.unit_price-70000)*0.1));
+      await assert.rejects(buy('batch-multi-1',3,'buyer2'),/คงเหลือ/);
+      assert.equal((await snapshot()).offers.filter((o:any)=>o.id.startsWith('batch-multi-')).reduce((n:number,o:any)=>n+o.available,0),1);
+      await perform('order.pay',order);
+      await assert.rejects(perform('order.send',{...order,unitIds:['unit-multi-1-1','unit-multi-2-1','unit-multi-2-2']},'seller'),/ล็อต/);
+      assert.equal((await perform('order.send',{...order,unitIds:['unit-multi-1-1','unit-multi-1-2','unit-multi-2-1']},'seller')).status,'sent');
+      assert.equal((await perform('order.send',{...order,unitIds:['unit-multi-1-1','unit-multi-1-2','unit-multi-2-1']},'seller')).status,'sent');
+      assert.equal((await query("select count(*)::int n from voucher_units where order_id=$1 and status='delivered'",[order.orderId])).rows[0].n,3);
+      assert.equal((await query('select count(*)::int n from deliveries where order_id=$1',[order.orderId])).rows[0].n,1);
     });
     await t.test('drafts are private, editable, and copied without inventory',async()=>{
       const {offerId}=await perform('offer.draft',{room:'ห้องทดสอบ'},'seller');

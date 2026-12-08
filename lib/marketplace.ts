@@ -11,6 +11,7 @@ import {readDraft,sellerListingStatus} from './seller-listings';
 import {readVoucherBatch,verifyVoucherObjects,voucherPrefix} from './voucher-files';
 import {createTestCharge,retrieveTestCharge,validCharge,type OpnCharge} from './opn-promptpay';
 import {requiredVoucherSerials,sealSerial} from './voucher-serial';
+import {batchPackageKey} from './batch-package';
 
 const id=(prefix:string)=>prefix+'-'+randomUUID();
 function fail(message:string,status=400):never{throw Object.assign(new Error(message),{status});}
@@ -32,7 +33,7 @@ function offerMap(row:any) {
   return {...data,id:row.id,hotelId:row.hotel_id,storeId:row.store_id,storeName:row.store_name,status:row.status,room:row.room,price:row.price,quantity:row.quantity,type:row.type,expires:String(row.expires).slice(0,10),available:dateDay(String(row.expires).slice(0,10))<bangkokDay(new Date())?0:Number(row.available??0),reason:row.reason};
 }
 function buyerOffer(offer:Record<string,any>){
-  const {storeId,storeName,reviewOwner,reason,source,...visible}=offer;
+  const {storeId,storeName,reviewOwner,reason,source,cost,...visible}=offer;
   return visible;
 }
 const storeMap=(row:any,privateData=false)=>({id:row.id,ownerId:row.owner_id,name:row.name,type:row.type,status:row.status,bio:row.bio,reviewUrl:row.review_url,reviewOwner:row.review_owner,...(privateData?{coordinator:row.coordinator,source:row.source,reason:row.reason}:{})});
@@ -138,12 +139,18 @@ export async function verifyOpnTestPayment(orderId:string,chargeId?:string){
 }
 const offerSelect=`select o.*,to_char(o.expires,'YYYY-MM-DD') as expires,s.name store_name,
   greatest(0,(select count(*)::integer from voucher_units u where u.offer_id=o.id and u.status='available')
-    -(select coalesce(sum(r.quantity),0)::integer from orders r where r.offer_id=o.id and r.allocation_mode='manual' and r.status in ('reserved','payment_review','paid'))) available
+    -(select coalesce(sum(l.quantity),0)::integer from order_lots l join orders r on r.id=l.order_id where l.offer_id=o.id and r.status in ('reserved','payment_review','paid'))
+    -(select coalesce(sum(r.quantity),0)::integer from orders r where r.offer_id=o.id and r.allocation_mode='manual' and r.status in ('reserved','payment_review','paid') and not exists(select 1 from order_lots l where l.order_id=r.id))) available
     ,(select count(*)::integer from voucher_units u where u.offer_id=o.id and u.status='reserved')
-      +(select coalesce(sum(r.quantity),0)::integer from orders r where r.offer_id=o.id and r.allocation_mode='manual' and r.status in ('reserved','payment_review')) reserved_count
+      +(select coalesce(sum(l.quantity),0)::integer from order_lots l join orders r on r.id=l.order_id where l.offer_id=o.id and r.status in ('reserved','payment_review'))
+      +(select coalesce(sum(r.quantity),0)::integer from orders r where r.offer_id=o.id and r.allocation_mode='manual' and r.status in ('reserved','payment_review') and not exists(select 1 from order_lots l where l.order_id=r.id)) reserved_count
   ,(select count(*)::integer from voucher_units u where u.offer_id=o.id and u.status in ('sold','delivered'))
-    +(select coalesce(sum(r.quantity),0)::integer from orders r where r.offer_id=o.id and r.allocation_mode='manual' and r.status='paid') sold_count
+    +(select coalesce(sum(l.quantity),0)::integer from order_lots l join orders r on r.id=l.order_id where l.offer_id=o.id and r.status='paid')
+    +(select coalesce(sum(r.quantity),0)::integer from orders r where r.offer_id=o.id and r.allocation_mode='manual' and r.status='paid' and not exists(select 1 from order_lots l where l.order_id=r.id)) sold_count
   ,(select count(*)::integer from voucher_units u where u.offer_id=o.id and u.status='pending') verification_count
+  ,case when o.expires < (now() at time zone 'Asia/Bangkok')::date
+    then (select count(*)::integer from voucher_units u where u.offer_id=o.id and u.status='available')
+    else 0 end expired_count
   ,(select count(*)::int from voucher_units u where u.offer_id=o.id and u.document_key is not null and u.status<>'void') document_count
   ,case when o.status='pending' then (select coalesce(jsonb_agg(jsonb_build_object(
       'id',u.id,'slot',split_part(u.document_key,'/',3)::integer,'verified',u.reviewed_at is not null
@@ -153,7 +160,7 @@ const offerSelect=`select o.*,to_char(o.expires,'YYYY-MM-DD') as expires,s.name 
 
 async function pricingData(){
   const [offers,sales]=await Promise.all([
-    query(offerSelect+" where o.status='approved' and s.status='approved'"),
+    query(offerSelect+" where o.status='approved' and s.status='approved' and o.private_cost is not null"),
     query("select * from orders where status='received' and received_at>=now()-interval '61 days'")
   ]);
   return {offers:offers.rows.map(offerMap),sales:sales.rows.map(row=>orderMap(row))};
@@ -170,7 +177,7 @@ export async function pricingPreview(input:any){
     Number.isFinite(dateDay(reference.expires))?reference.expires:'0001-01-01',
     JSON.stringify({nights:reference.nights,guests:reference.guests,breakfast:reference.breakfast,weekend:reference.weekend,mandatoryComplete:true})]);
   const rate=referenceRows[0];
-  const priceReference=rate ? {price:rate.price,source:rate.source,checkedAt:rate.checked_at,
+  const priceReference=rate ? {price:rate.price,checkedAt:rate.checked_at,
     recommendedLow:rate.data.recommendedLow??null,recommendedHigh:rate.data.recommendedHigh??null}:null;
   const {sellerCount,...publicComparison}=compared;
   return {...publicComparison,priceReference,offers:compared.offers.map(buyerOffer)};
@@ -186,7 +193,7 @@ async function readSnapshot(client: PoolClient, user?: User | null): Promise<any
   const isAdmin = user?.role === 'admin';
   // One Worker request owns this socket. Submit queries sequentially on it.
   const hotels = await client.query('select data from hotels order by id');
-  const offers = await client.query(offerSelect+" where (o.status='approved' and s.status='approved' and o.expires >= (now() at time zone 'Asia/Bangkok')::date and (select count(*)::integer from voucher_units u where u.offer_id=o.id and u.status='available') > (select coalesce(sum(r.quantity),0)::integer from orders r where r.offer_id=o.id and r.allocation_mode='manual' and r.status in ('reserved','payment_review','paid'))) or $1=true or s.owner_id=$2 order by o.created_at,o.id",[isAdmin,user?.id??'']);
+  const offers = await client.query(offerSelect+" where (o.status='approved' and s.status='approved' and o.private_cost is not null and o.expires >= (now() at time zone 'Asia/Bangkok')::date) or $1=true or s.owner_id=$2 order by o.created_at,o.id",[isAdmin,user?.id??'']);
   const stores = await client.query("select * from stores where status='approved' or $1=true or owner_id=$2 order by created_at,id",[isAdmin,user?.id??'']);
   const settings = await client.query('select fee_bps,allow_seller_price_updates from settings where id=1');
   const rates = await client.query("select *,to_char(stay_date,'YYYY-MM-DD') stay_date,to_char(valid_until,'YYYY-MM-DD') valid_until from direct_rates order by checked_at desc");
@@ -223,7 +230,7 @@ async function readSnapshot(client: PoolClient, user?: User | null): Promise<any
     const voucherFileCount = isAdmin || ownStore ? (row.document_count || row.data.voucherBatch?.quantity || 0) : undefined;
     const management = isAdmin || ownStore ? {
       resaleConfirmed:row.data.resaleConfirmed,publishOnApproval:row.data.publishOnApproval,
-      createdAt: row.created_at, reservedCount: row.reserved_count, soldCount: row.sold_count,
+      createdAt: row.created_at, reservedCount: row.reserved_count, soldCount: row.sold_count, expiredCount: row.expired_count,
       managedDocumentCount:row.document_count, verificationCount: row.verification_count, reviewedAt:row.reviewed_at, reviewedBy:row.reviewed_by,
       ...(row.status==='draft' ? {draftData:row.draft_data??{},room:row.draft_data?.room??row.room,
         expires:row.draft_data?.expires??'',price:Math.round((row.draft_data?.price??0)*100),quantity:0} : {}),
@@ -232,9 +239,9 @@ async function readSnapshot(client: PoolClient, user?: User | null): Promise<any
     } : {};
     return {...(isAdmin||ownStore?o:buyerOffer(o)),...management,voucherFileCount,isRealVoucher:Boolean(row.data.voucherBatch),
       requiresRealPayment: false,
-      ...(isAdmin||ownStore?{reason:o.reason,source:row.data.source}:{}),comparison:{directTotal:comp.rate?.price??null,voucherTotal:comp.total,savings:comp.eligible?comp.difference:null,savingsPercent:comp.savings?.percent??null,stayDate:comp.rate?.stayDate,source:comp.rate?.source,checkedAt:comp.rate?.checkedAt,validUntil:comp.rate?.validUntil,reason:comp.reason}};
+      ...(isAdmin||ownStore?{reason:o.reason,source:row.data.source}:{}),comparison:{directTotal:comp.rate?.price??null,voucherTotal:comp.total,savings:comp.eligible?comp.difference:null,savingsPercent:comp.savings?.percent??null,stayDate:comp.rate?.stayDate,...(isAdmin||ownStore?{source:comp.rate?.source}:{}),checkedAt:comp.rate?.checkedAt,validUntil:comp.rate?.validUntil,reason:comp.reason}};
   });
-  const result:any={hotels:hotels.rows.map(r=>r.data),offers:mappedOffers,stores:stores.rows.filter(r=>isAdmin||r.owner_id===user?.id).map(r=>storeMap(r,true)),orders:orders.rows.map(row=>orderMap(row,user)),cases:cases.rows.map(r=>({id:r.id,orderId:r.order_id,buyerId:r.buyer_id,reason:r.reason,status:r.status,resolution:r.resolution,adminReason:r.admin_reason,createdAt:r.created_at,resolvedAt:r.resolved_at})),notifications:notices.rows.map(r=>({id:r.id,orderId:r.order_id,message:r.message,createdAt:r.created_at})),favorites:favorites.rows.map(r=>r.hotel_id),settings:{feeBps:settings.rows[0]?.fee_bps??200,allowSellerPriceUpdates:settings.rows[0]?.allow_seller_price_updates??false}};
+  const result:any={hotels:hotels.rows.map(r=>r.data),offers:mappedOffers.filter((o:any)=>o.available>0||isAdmin||stores.rows.some(s=>s.id===o.storeId&&s.owner_id===user?.id)),stores:stores.rows.filter(r=>isAdmin||r.owner_id===user?.id).map(r=>storeMap(r,true)),orders:orders.rows.map(row=>orderMap(row,user)),cases:cases.rows.map(r=>({id:r.id,orderId:r.order_id,buyerId:r.buyer_id,reason:r.reason,status:r.status,resolution:r.resolution,adminReason:r.admin_reason,createdAt:r.created_at,resolvedAt:r.resolved_at})),notifications:notices.rows.map(r=>({id:r.id,orderId:r.order_id,message:r.message,createdAt:r.created_at})),favorites:favorites.rows.map(r=>r.hotel_id),settings:{feeBps:settings.rows[0]?.fee_bps??200,allowSellerPriceUpdates:settings.rows[0]?.allow_seller_price_updates??false}};
   if(user){
     const balance=await client.query(`select coalesce(sum(case when l.kind='payout' then l.amount else 0 end),0)::bigint paid from ledger l join stores s on s.id=l.store_id where s.owner_id=$1`,[user.id]);
     result.balance={paid:Number(balance.rows[0].paid),pending:result.orders.filter((o:any)=>o.buyerId!==user.id&&['paid','sent','disputed'].includes(o.status)).reduce((sum:number,o:any)=>sum+o.net,0)};
@@ -297,20 +304,36 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
     }
     if(action==='checkout'){
       const offerId=str(input.offerId,'ประกาศ',100),quantity=integer(input.quantity,'จำนวนใบ',1,1000);
-      const found=await c.query("select o.*,to_char(o.expires,'YYYY-MM-DD') expires,s.owner_id,s.name store_name from offers o join stores s on s.id=o.store_id where o.id=$1 and o.status='approved' and s.status='approved' for update of o",[offerId]);
-      const offer=found.rows[0];if(!offer)fail('ไม่พบประกาศที่เปิดขาย',404);if(offer.owner_id===user.id)fail('ไม่สามารถซื้อวอยเชอร์ร้านตนเอง',403);
+      const selected=(await c.query("select o.*,to_char(o.expires,'YYYY-MM-DD') expires,s.owner_id,s.name store_name from offers o join stores s on s.id=o.store_id where o.id=$1 and o.status='approved' and s.status='approved'",[offerId])).rows[0];
+      if(!selected)fail('ไม่พบประกาศที่เปิดขาย',404);
+      if(selected.private_cost==null)fail('ผู้ขายต้องระบุต้นทุนและผ่านการตรวจประกาศก่อนเปิดขาย',409);
+      if(dateDay(selected.expires)<bangkokDay(new Date()))fail('วอยเชอร์หมดอายุแล้ว',409);
+      const candidates=(await c.query("select o.*,to_char(o.expires,'YYYY-MM-DD') expires,s.owner_id,s.name store_name from offers o join stores s on s.id=o.store_id where o.hotel_id=$1 and o.room=$2 and o.store_id=$3 and o.status='approved' and s.status='approved' and o.private_cost is not null and o.expires >= (now() at time zone 'Asia/Bangkok')::date order by o.id for update of o",[selected.hotel_id,selected.room,selected.store_id])).rows;
+      const matching=candidates.filter((row:any)=>Boolean(row.data.voucherBatch)===Boolean(selected.data.voucherBatch)&&batchPackageKey(offerMap(row))===batchPackageKey(offerMap(selected))).sort((a:any,b:any)=>String(a.expires).localeCompare(String(b.expires))||a.id.localeCompare(b.id));
+      const offer=matching[0];if(!offer)fail('ไม่พบประกาศที่เปิดขาย',404);if(offer.owner_id===user.id)fail('ไม่สามารถซื้อวอยเชอร์ร้านตนเอง',403);
+      if(offer.private_cost==null)fail('ผู้ขายต้องระบุต้นทุนและผ่านการตรวจประกาศก่อนเปิดขาย',409);
       if(dateDay(offer.expires)<bangkokDay(new Date()))fail('วอยเชอร์หมดอายุแล้ว',409);
       const manual=offer.type==='digital'&&Boolean(offer.data.voucherBatch);
-      const units=await c.query("select id,document_key from voucher_units where offer_id=$1 and status='available' order by id limit $2 for update",[offerId,quantity]);
-      const committed=manual?(await c.query("select coalesce(sum(quantity),0)::int n from orders where offer_id=$1 and allocation_mode='manual' and status in ('reserved','payment_review','paid')",[offerId])).rows[0].n:0;
-      if(units.rows.length!==quantity||manual&&(await c.query("select count(*)::int n from voucher_units where offer_id=$1 and status='available'",[offerId])).rows[0].n-committed<quantity)fail('จำนวนวอยเชอร์คงเหลือไม่เพียงพอ',409);
+      const allocations:{offer:any;quantity:number}[]=[];let remaining=quantity;
+      for(const lot of (manual?matching:[selected])){
+        const stock=(await c.query("select count(*)::int n from voucher_units where offer_id=$1 and status='available'",[lot.id])).rows[0].n;
+        const committed=manual?(await c.query(`select
+          (select coalesce(sum(l.quantity),0)::int from order_lots l join orders r on r.id=l.order_id where l.offer_id=$1 and r.status in ('reserved','payment_review','paid'))+
+          (select coalesce(sum(r.quantity),0)::int from orders r where r.offer_id=$1 and r.allocation_mode='manual' and r.status in ('reserved','payment_review','paid') and not exists(select 1 from order_lots l where l.order_id=r.id)) n`,[lot.id])).rows[0].n:0;
+        const take=Math.min(remaining,Math.max(0,stock-committed));if(take){allocations.push({offer:lot,quantity:take});remaining-=take;}if(!remaining)break;
+      }
+      if(remaining)fail('จำนวนวอยเชอร์คงเหลือไม่เพียงพอ',409);
+      const primary=allocations[0].offer;
+      const units=manual?{rows:[] as any[]} : await c.query("select id,document_key from voucher_units where offer_id=$1 and status='available' order by id limit $2 for update",[primary.id,quantity]);
       const paymentMethod=getEnv().appEnv==='production'?'bank_transfer':getEnv().paymentsMode;
       const address=offer.type==='paper'?str(input.address,'ที่อยู่จัดส่ง',2000):'';
       const feeBps=(await c.query('select fee_bps from settings where id=1')).rows[0].fee_bps;
-      const sums=amounts(offer.price,quantity,offer.type==='paper'?(offer.data.shippingFee??0)*(offer.data.shippingFeeType==='per-item'?quantity:1):0,feeBps),orderId=id('LGJ');
-      const saved={...offerMap(offer),storeName:offer.store_name, hasAllocatedDocuments:units.rows.every(u=>u.document_key)};
+      const sums=amounts(primary.price,quantity,primary.type==='paper'?(primary.data.shippingFee??0)*(primary.data.shippingFeeType==='per-item'?quantity:1):0,feeBps,primary.private_cost),orderId=id('LGJ');
+      if(manual){sums.fee=allocations.reduce((n,item)=>n+amounts(item.offer.price,item.quantity,0,feeBps,item.offer.private_cost).fee,0);sums.net=sums.total-sums.fee;}
+      const saved={...offerMap(primary),storeName:primary.store_name,cost:primary.private_cost, hasAllocatedDocuments:manual||units.rows.every(u=>u.document_key)};
       delete saved.reason;
-      await c.query(`insert into orders(id,offer_id,buyer_id,store_id,status,quantity,unit_price,subtotal,shipping_fee,total,fee_bps,fee,net,snapshot,address,expires_at,payment_method,allocation_mode) values($1,$2,$3,$4,'reserved',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now()+interval '15 minutes',$15,$16)`,[orderId,offerId,user.id,offer.store_id,quantity,offer.price,sums.subtotal,sums.shippingFee,sums.total,feeBps,sums.fee,sums.net,JSON.stringify(saved),address,paymentMethod,manual?'manual':'legacy']);
+      await c.query(`insert into orders(id,offer_id,buyer_id,store_id,status,quantity,unit_price,subtotal,shipping_fee,total,fee_bps,fee,net,snapshot,address,expires_at,payment_method,allocation_mode) values($1,$2,$3,$4,'reserved',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now()+interval '15 minutes',$15,$16)`,[orderId,primary.id,user.id,primary.store_id,quantity,primary.price,sums.subtotal,sums.shippingFee,sums.total,feeBps,sums.fee,sums.net,JSON.stringify(saved),address,paymentMethod,manual?'manual':'legacy']);
+      if(manual)for(const item of allocations)await c.query('insert into order_lots(order_id,offer_id,quantity,unit_price,unit_cost,fee,terms) values($1,$2,$3,$4,$5,$6,$7)',[orderId,item.offer.id,item.quantity,item.offer.price,item.offer.private_cost,amounts(item.offer.price,item.quantity,0,feeBps,item.offer.private_cost).fee,JSON.stringify(buyerOffer(offerMap(item.offer)))]);
       if(!manual)await c.query("update voucher_units set status='reserved',order_id=$1 where id=any($2::text[])",[orderId,units.rows.map(r=>r.id)]);
       await audit(c,user,action,orderId);return {orderId};
     }
@@ -363,10 +386,13 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
           }
           const selected=input.unitIds;
           if(!Array.isArray(selected)||selected.length!==o.quantity||selected.some((v:unknown)=>typeof v!=='string')||new Set(selected).size!==o.quantity)fail('กรุณาเลือกเลข No. ให้ตรงจำนวนที่ซื้อ',409);
-          const items=await c.query(`select id from voucher_units where id=any($1::text[]) and offer_id=$2
+          const reservedLots=(await c.query('select offer_id,quantity from order_lots where order_id=$1',[orderId])).rows;
+          const expected=reservedLots.length?reservedLots:[{offer_id:o.offer_id,quantity:o.quantity}];
+          const items=await c.query(`select id,offer_id from voucher_units where id=any($1::text[]) and offer_id=any($2::text[])
             and status='available' and document_key is not null and reviewed_at is not null
-            for update`,[selected,o.offer_id]);
+            for update`,[selected,expected.map((lot:any)=>lot.offer_id)]);
           if(items.rowCount!==o.quantity)fail('มีวอยเชอร์ที่ไม่พร้อมส่งหรือถูกจัดสรรแล้ว',409);
+          for(const lot of expected)if(items.rows.filter((item:any)=>item.offer_id===lot.offer_id).length!==lot.quantity)fail('จำนวนเลข No. ที่เลือกไม่ตรงกับสต็อกที่จองในแต่ละล็อต',409);
           const assigned=await c.query("update voucher_units set status='delivered',order_id=$2 where id=any($1::text[]) and status='available' returning id",[selected,orderId]);
           if(assigned.rowCount!==o.quantity)fail('ไม่สามารถจัดสรรวอยเชอร์ครบจำนวน',409);
           await c.query('insert into deliveries(id,order_id) values($1,$2)',[id('delivery'),orderId]);
@@ -492,13 +518,16 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
     if(action==='offer.save'){
       const store=(await c.query("select * from stores where owner_id=$1 and type='agency' and status='approved' for update",[user.id])).rows[0];if(!store)fail('ต้องมีเอเจนซี่ที่อนุมัติแล้ว',403);
       const parsed=offerInput(input);
+      const cost=input.cost==null?null:integer(input.cost,'ต้นทุน');if(cost===null)fail('กรุณาระบุต้นทุนต่อใบก่อนส่งประกาศ');
       const batch = input.voucherUploadToken === undefined ? null : readVoucherBatch(input.voucherUploadToken, user.id, getEnv().sessionSecret);
       const offerId = input.offerId ? str(input.offerId,'ประกาศ',100) : batch?.offerId ?? id('offer');
       const existing=(await c.query('select * from offers where id=$1 for update',[offerId])).rows[0];if(existing&&existing.store_id!==store.id)fail('ไม่มีสิทธิ์แก้ประกาศนี้',403);
       if(existing&&['archived','suspended'].includes(existing.status))fail('สถานะประกาศนี้ไม่อนุญาตให้แก้ไข',409);
       if(input.resaleConfirmed!==true)fail('กรุณายืนยันว่ามีสิทธิ์ขายต่อวอยเชอร์');
       const units=await c.query('select id,status,order_id,document_key from voucher_units where offer_id=$1 order by id for update',[offerId]);
-      const manualCommitted=(await c.query("select coalesce(sum(quantity),0)::int as n from orders where offer_id=$1 and allocation_mode='manual' and status in ('reserved','payment_review','paid')",[offerId])).rows[0].n;
+      const manualCommitted=(await c.query(`select
+        (select coalesce(sum(l.quantity),0)::int from order_lots l join orders r on r.id=l.order_id where l.offer_id=$1 and r.status in ('reserved','payment_review','paid'))+
+        (select coalesce(sum(r.quantity),0)::int from orders r where r.offer_id=$1 and r.allocation_mode='manual' and r.status in ('reserved','payment_review','paid') and not exists(select 1 from order_lots l where l.order_id=r.id)) n`,[offerId])).rows[0].n;
       const allocated=units.rows.filter(u=>u.order_id!==null).length+manualCommitted;
       if(parsed.quantity<allocated)fail('จำนวนใบต่ำกว่าจำนวนที่ผูกกับออเดอร์',409);
       const managedCount=units.rows.filter(u=>u.document_key&&u.status!=='void').length;
@@ -520,8 +549,13 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       const photos = input.reviewPhotos ?? existing?.data?.reviewPhotos ?? [];
       if (!Array.isArray(photos) || photos.length > 10 || new Set(photos).size !== photos.length || !photos.every((key:unknown)=>validPhotoKey(key,user.id))) fail('รูปรีวิวไม่ถูกต้อง');
       const previousPhotos: string[] = Array.isArray(existing?.data?.reviewPhotos) ? existing.data.reviewPhotos : [];
+      const photoSource = input.photoSourceOfferId && !existing ? (await c.query(
+        'select o.hotel_id,o.room,o.data from offers o where o.id=$1 and o.store_id=$2',
+        [str(input.photoSourceOfferId,'ล็อตต้นทาง',100),store.id])).rows[0] : null;
+      if(input.photoSourceOfferId && !existing && (!photoSource || photoSource.hotel_id!==parsed.hotelId || photoSource.room!==parsed.room))fail('ล็อตต้นทางไม่ตรงกับโรงแรมและห้องพัก',403);
+      const reusablePhotos: string[] = Array.isArray(photoSource?.data?.reviewPhotos) ? photoSource.data.reviewPhotos : [];
       for (const key of photos) {
-        if (previousPhotos.includes(key)) continue;
+        if (previousPhotos.includes(key) || reusablePhotos.includes(key)) continue;
         const bucket = photoBucket();
         const temporary = await bucket.get('temporary/' + key);
         if (!temporary) fail('ไม่พบรูปรีวิว กรุณาอัปโหลดใหม่');
@@ -529,14 +563,19 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       }
       const data = {...parsed.data, reviewPhotos: photos, voucherBatch: privateFiles,
         resaleConfirmed:true,publishOnApproval:input.publishOnApproval!==false};
-      const cost=input.cost==null?null:integer(input.cost,'ต้นทุน');
       if(data.deliveryMode==='auto'&&parsed.type!=='digital')fail('ส่งอัตโนมัติใช้ได้เฉพาะ E-Voucher');
       if(!(await c.query('select id from hotels where id=$1',[parsed.hotelId])).rowCount)fail('ไม่พบโรงแรม');
-      await c.query(`insert into offers(id,hotel_id,store_id,status,room,price,quantity,type,expires,data,private_cost)
-        values($1,$2,$3,'pending',$4,$5,$6,$7,$8,$9,$10)
+      const roomName=parsed.room.trim().replace(/\s+/g,' ');
+      const roomKey=roomName.toLocaleLowerCase();
+      const roomType=(await c.query(`insert into room_types(id,hotel_id,name,normalized_name,photo_keys)
+        values($1,$2,$3,$4,$5::jsonb) on conflict(hotel_id,normalized_name)
+        do update set photo_keys=case when room_types.photo_keys='[]'::jsonb then excluded.photo_keys else room_types.photo_keys end
+        returning id`,[id('roomtype'),parsed.hotelId,roomName,roomKey,JSON.stringify(photos)])).rows[0];
+      await c.query(`insert into offers(id,hotel_id,store_id,status,room,price,quantity,type,expires,data,private_cost,room_type_id)
+        values($1,$2,$3,'pending',$4,$5,$6,$7,$8,$9,$10,$11)
         on conflict(id) do update set hotel_id=$2,status='pending',room=$4,price=$5,quantity=$6,type=$7,
-        expires=$8,data=$9,private_cost=$10,draft_data=null,reason='',updated_at=now()`,
-        [offerId,parsed.hotelId,store.id,parsed.room,parsed.price,parsed.quantity,parsed.type,parsed.expires,JSON.stringify(data),cost]);
+        expires=$8,data=$9,private_cost=$10,room_type_id=$11,draft_data=null,reason='',updated_at=now()`,
+        [offerId,parsed.hotelId,store.id,parsed.room,parsed.price,parsed.quantity,parsed.type,parsed.expires,JSON.stringify(data),cost,roomType.id]);
       if(!documents&&input.voucherSerials!==undefined&&(!Array.isArray(input.voucherSerials)||input.voucherSerials.some((value:unknown)=>value)))fail('รหัสวอยเชอร์ต้องผูกกับไฟล์ชุดใหม่',409);
       if(documents&&batch){
         const previous=appended?[]:units.rows.filter(u=>u.order_id===null&&u.status!=='void');
@@ -599,6 +638,7 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       if(!allowed.includes(offer.status))fail('สถานะประกาศไม่รองรับการตรวจ',409);
       let status=input.status==='paused'?'suspended':input.status;
       if(status==='approved'){
+        if(offer.private_cost==null)fail('ประกาศต้องมีต้นทุนต่อใบก่อนเปิดขาย',409);
         if(offer.data.publishOnApproval===false)status='ready';
         const unchecked=await c.query("select 1 from voucher_units where offer_id=$1 and status='pending' and document_key is not null and reviewed_at is null limit 1",[offerId]);
         if(unchecked.rowCount)fail('กรุณาตรวจไฟล์วอยเชอร์ให้ครบทุกใบก่อนอนุมัติ',409);
