@@ -17,7 +17,7 @@
 6. **Verification & Production Deployment**:
    - Passed `npm run env:check`, `npm run typecheck`, `npm test` (126/126), `npm run test:integration` (17/17), `npm run test:e2e` (5/5 Playwright tests), `npm run build`, and `npm run cf:build`.
    - Provisioned `VOUCHER_SERIAL_ENCRYPTION_KEY` on Cloudflare Worker `letsgoja` runtime secrets (and local `.env.production` / `.dev.vars.production` with `0600` permissions — back up `.env.production` offline before issuing real vouchers).
-   - Deployed Cloudflare Worker `letsgoja` version `664102d9-4684-41ce-a477-c817c647b04c` to `https://letsgoja.app` and verified 10/10 page/asset/RSC checks plus live `/api/state`, `/api/pricing`, and `/api/admin/voucher-stock` guards.
+   - Deployed Cloudflare Worker `letsgoja` version `19fd4336-4307-42c0-abe6-7783f4a843ee` to `https://letsgoja.app` and verified 10/10 page/asset/RSC checks plus live `/api/state`, `/api/pricing`, and `/api/admin/voucher-stock` guards.
 
 ## 2. Next Roadmap Items (Future Phases)
 1. **Key Backup Reminder**: Back up `VOUCHER_SERIAL_ENCRYPTION_KEY` from `.env.production` in your secure password manager so encrypted voucher `No.` records remain recoverable permanently.
