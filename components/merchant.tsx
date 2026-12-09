@@ -308,6 +308,7 @@ export function Merchant({ state, mutate, onLogout }: {
               offers={offers}
               orders={orders}
               ledger={ledger}
+              mutate={mutate}
             />
           ) : (
             <div className="partner-stack">

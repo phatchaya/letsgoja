@@ -1,5 +1,70 @@
 import { voucherStayDays } from './voucher-details';
 
+export type CommissionType = 'percentage_of_profit' | 'percentage_of_sale' | 'fixed_per_voucher';
+
+/** Integer-satang commission & settlement calculation across supported models. */
+export function calculateCommission({
+  price,
+  cost,
+  quantity,
+  shippingFee = 0,
+  commissionType = 'percentage_of_profit',
+  rateBps = 1000,
+  fixedFeeSatang = 0,
+}: {
+  price: number;
+  cost: number;
+  quantity: number;
+  shippingFee?: number;
+  commissionType?: CommissionType;
+  rateBps?: number;
+  fixedFeeSatang?: number;
+}) {
+  for (const [label, value] of [
+    ['price', price],
+    ['cost', cost],
+    ['quantity', quantity],
+    ['shippingFee', shippingFee],
+    ['rateBps', rateBps],
+    ['fixedFeeSatang', fixedFeeSatang],
+  ] as const) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new Error(`จำนวนเงินไม่ถูกต้อง (${label})`);
+    }
+  }
+  if (quantity < 1) throw new Error('จำนวนใบต้องมากกว่า 0');
+  const subtotal = price * quantity;
+  const total = subtotal + shippingFee;
+  if (!Number.isSafeInteger(total) || total > 2147483647) {
+    throw Object.assign(new Error('ยอดรวมสูงเกินวงเงินต่อออเดอร์ กรุณาลดจำนวนใบ'), { status: 400 });
+  }
+  let fee = 0;
+  let effectiveRate = 0;
+  if (commissionType === 'percentage_of_profit') {
+    const grossProfit = Math.max(0, price - cost) * quantity;
+    fee = Math.round((grossProfit * rateBps) / 10000);
+    effectiveRate = rateBps;
+  } else if (commissionType === 'percentage_of_sale') {
+    fee = Math.round((subtotal * rateBps) / 10000);
+    effectiveRate = rateBps;
+  } else if (commissionType === 'fixed_per_voucher') {
+    fee = fixedFeeSatang * quantity;
+    effectiveRate = fixedFeeSatang;
+  } else {
+    throw new Error('รูปแบบค่าคอมมิชชันไม่ถูกต้อง');
+  }
+  fee = Math.min(fee, total);
+  return {
+    subtotal,
+    shippingFee,
+    total,
+    commissionType,
+    commissionRate: effectiveRate,
+    fee,
+    net: total - fee,
+  };
+}
+
 /** All monetary arguments and return values are integer satang. */
 export function amounts(price:number,quantity:number,shippingFee:number,feeBps:number,cost:number) {
   for(const value of [price,quantity,shippingFee,feeBps,cost]) if(!Number.isSafeInteger(value)||value<0) throw new Error('จำนวนเงินไม่ถูกต้อง');

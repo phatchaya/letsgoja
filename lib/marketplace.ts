@@ -12,6 +12,16 @@ import {readVoucherBatch,verifyVoucherObjects,voucherPrefix} from './voucher-fil
 import {createTestCharge,retrieveTestCharge,validCharge,type OpnCharge} from './opn-promptpay';
 import {requiredVoucherSerials,sealSerial} from './voucher-serial';
 import {batchPackageKey} from './batch-package';
+import {
+  calculateCommission,
+  getAgencyCommissionConfig,
+  handlePayoutAction,
+  holdOrderSettlementForDispute,
+  recordOrderPaymentPending,
+  refundOrderSettlement,
+  releaseOrderSettlement,
+  unholdOrderSettlementAfterResend,
+} from './payouts';
 
 const id=(prefix:string)=>prefix+'-'+randomUUID();
 function fail(message:string,status=400):never{throw Object.assign(new Error(message),{status});}
@@ -63,6 +73,7 @@ async function completePayment(c:PoolClient,o:any,method:'simulated'|'opn_test'|
   await c.query("update orders set status='paid',paid_at=now() where id=$1",[orderId]);
   if(o.allocation_mode!=='manual')await c.query("update voucher_units set status='sold' where order_id=$1 and status='reserved'",[orderId]);
   await ledger(c,o,'hold',o.total);
+  await recordOrderPaymentPending(c,o,o.owner_id||o.buyer_id);
   const remaining=(await c.query("select count(*)::int as n from voucher_units where offer_id=$1 and status in ('available','reserved')",[o.offer_id])).rows[0].n;
   if(remaining<=2)await listingNotice(c,o.owner_id,o.offer_id,'low-stock','วอยเชอร์ใกล้หมด: '+o.snapshot.room,'low-stock:'+remaining);
   const auto=o.allocation_mode!=='manual'&&o.snapshot.type==='digital'&&o.snapshot.deliveryMode==='auto'&&(getEnv().appEnv==='local'||method==='bank_transfer');
@@ -333,13 +344,20 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       const units=manual?{rows:[] as any[]} : await c.query("select id,document_key from voucher_units where offer_id=$1 and status='available' order by id limit $2 for update",[primary.id,quantity]);
       const paymentMethod=getEnv().appEnv==='production'?'bank_transfer':getEnv().paymentsMode;
       const address=offer.type==='paper'?str(input.address,'ที่อยู่จัดส่ง',2000):'';
-      const feeBps=(await c.query('select fee_bps from settings where id=1')).rows[0].fee_bps;
-      const sums=amounts(primary.price,quantity,primary.type==='paper'?(primary.data.shippingFee??0)*(primary.data.shippingFeeType==='per-item'?quantity:1):0,feeBps,primary.private_cost),orderId=id('LGJ');
-      if(manual){sums.fee=allocations.reduce((n,item)=>n+amounts(item.offer.price,item.quantity,0,feeBps,item.offer.private_cost).fee,0);sums.net=sums.total-sums.fee;}
-      const saved={...offerMap(primary),storeName:primary.store_name,cost:primary.private_cost, hasAllocatedDocuments:manual||units.rows.every(u=>u.document_key)};
+      const commConfig=await getAgencyCommissionConfig(c,primary.store_id);
+      const feeBps=commConfig.rateBps;
+      const shippingTotal=primary.type==='paper'?(primary.data.shippingFee??0)*(primary.data.shippingFeeType==='per-item'?quantity:1):0;
+      const sums=calculateCommission({price:primary.price,cost:primary.private_cost,quantity,shippingFee:shippingTotal,commissionType:commConfig.commissionType,rateBps:commConfig.rateBps,fixedFeeSatang:commConfig.fixedFeeSatang});
+      const orderId=id('LGJ');
+      if(manual){
+        sums.fee=allocations.reduce((n,item)=>n+calculateCommission({price:item.offer.price,cost:item.offer.private_cost,quantity:item.quantity,shippingFee:0,commissionType:commConfig.commissionType,rateBps:commConfig.rateBps,fixedFeeSatang:commConfig.fixedFeeSatang}).fee,0);
+        sums.fee=Math.min(sums.fee,sums.total);
+        sums.net=sums.total-sums.fee;
+      }
+      const saved={...offerMap(primary),storeName:primary.store_name,cost:primary.private_cost,commissionType:commConfig.commissionType,commissionRate:sums.commissionRate, hasAllocatedDocuments:manual||units.rows.every(u=>u.document_key)};
       delete saved.reason;
       await c.query(`insert into orders(id,offer_id,buyer_id,store_id,status,quantity,unit_price,subtotal,shipping_fee,total,fee_bps,fee,net,snapshot,address,expires_at,payment_method,allocation_mode) values($1,$2,$3,$4,'reserved',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now()+interval '15 minutes',$15,$16)`,[orderId,primary.id,user.id,primary.store_id,quantity,primary.price,sums.subtotal,sums.shippingFee,sums.total,feeBps,sums.fee,sums.net,JSON.stringify(saved),address,paymentMethod,manual?'manual':'legacy']);
-      if(manual)for(const item of allocations)await c.query('insert into order_lots(order_id,offer_id,quantity,unit_price,unit_cost,fee,terms) values($1,$2,$3,$4,$5,$6,$7)',[orderId,item.offer.id,item.quantity,item.offer.price,item.offer.private_cost,amounts(item.offer.price,item.quantity,0,feeBps,item.offer.private_cost).fee,JSON.stringify(buyerOffer(offerMap(item.offer)))]);
+      if(manual)for(const item of allocations)await c.query('insert into order_lots(order_id,offer_id,quantity,unit_price,unit_cost,fee,terms) values($1,$2,$3,$4,$5,$6,$7)',[orderId,item.offer.id,item.quantity,item.offer.price,item.offer.private_cost,calculateCommission({price:item.offer.price,cost:item.offer.private_cost,quantity:item.quantity,shippingFee:0,commissionType:commConfig.commissionType,rateBps:commConfig.rateBps,fixedFeeSatang:commConfig.fixedFeeSatang}).fee,JSON.stringify(buyerOffer(offerMap(item.offer)))]);
       if(!manual)await c.query("update voucher_units set status='reserved',order_id=$1 where id=any($2::text[])",[orderId,units.rows.map(r=>r.id)]);
       await audit(c,user,action,orderId);return {orderId};
     }
@@ -452,7 +470,9 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
           if(['delivery_failed','returned'].includes(newest?.shipping_status))fail('พัสดุยังจัดส่งไม่สำเร็จ กรุณาติดต่อผู้ขาย',409);
         }
         await c.query("update orders set status='received',received_at=now() where id=$1",[orderId]);
-        await ledger(c,o,'fee',o.fee);await ledger(c,o,'payout',o.net);await notify(c,o.owner_id,orderId,'received','ผู้ซื้อยืนยันรับแล้ว บันทึกยอดสุทธิเรียบร้อย');await audit(c,user,action,orderId);return {orderId,status:'received'};
+        await ledger(c,o,'fee',o.fee);await ledger(c,o,'payout',o.net);
+        await releaseOrderSettlement(c,orderId,user.id,'buyer_confirm',user.role);
+        await notify(c,o.owner_id,orderId,'received','ผู้ซื้อยืนยันรับแล้ว บันทึกยอดสุทธิเรียบร้อย');await audit(c,user,action,orderId);return {orderId,status:'received'};
       }
       if(action==='order.markUnitUsed'){
         if(o.status!=='received')fail('บันทึกการใช้งานได้หลังจากยืนยันรับวอยเชอร์แล้วเท่านั้น',409);
@@ -476,9 +496,13 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
         if(o.status==='disputed'){const existing=await c.query("select id from cases where order_id=$1 and status='open'",[orderId]);return {caseId:existing.rows[0].id};}
         if(!['paid','sent'].includes(o.status))fail('เปิดเคสได้หลังชำระเงินและก่อนยืนยันรับ',409);
         const caseId=id('case');await c.query('insert into cases(id,order_id,buyer_id,reason) values($1,$2,$3,$4)',[caseId,orderId,o.buyer_id,reason]);
-        await c.query("update orders set status='disputed' where id=$1",[orderId]);await audit(c,user,action,orderId,reason);return {caseId};
+        await c.query("update orders set status='disputed' where id=$1",[orderId]);
+        await holdOrderSettlementForDispute(c,orderId,user.id,user.role,reason);
+        await audit(c,user,action,orderId,reason);return {caseId};
       }
-      fail('ไม่พบคำสั่ง',404);
+      const payoutResult = await handlePayoutAction(c, action, input, user);
+    if (payoutResult !== undefined) return payoutResult;
+    fail('ไม่พบคำสั่ง',404);
     }
     if(action==='case.resolve'){
       admin(user);const caseId=str(input.caseId,'เคส',100),reason=str(input.reason,'เหตุผลผู้ดูแล',4000);
@@ -490,7 +514,12 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       if(input.resolution==='refund'){
         await c.query("update orders set status='refunded' where id=$1",[o.id]);await c.query("update payments set status='refunded' where order_id=$1",[o.id]);
         await c.query("update voucher_units set status='quarantined' where order_id=$1",[o.id]);await ledger(c,o,'refund',o.total);
-      }else{await c.query("update orders set status='paid' where id=$1",[o.id]);}
+        const partialRefund=typeof input.refundAmount==='number'?input.refundAmount:undefined;
+        await refundOrderSettlement(c,o.id,user.id,user.role,reason,partialRefund);
+      }else{
+        await c.query("update orders set status='paid' where id=$1",[o.id]);
+        await unholdOrderSettlementAfterResend(c,o.id,user.id,user.role,reason);
+      }
       await audit(c,user,action,cas.order_id,reason,{resolution:input.resolution});await notify(c,o.buyer_id,o.id,'case-'+caseId,'ผู้ดูแลปิดเคส: '+(input.resolution==='refund'?'คืนเงินแล้ว':'ให้ร้านส่งมอบใหม่'));return {caseId,resolution:input.resolution};
     }
     if(action==='favorite.toggle'){
@@ -747,6 +776,8 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       await notify(c,o.owner_id,orderId,'payout-recorded-'+id('n'),`แอดมินโอนเงินยอด ${Math.round(o.net/100).toLocaleString('th-TH')} บาทแล้ว (อ้างอิง ${transferRef})`);
       return {orderId,recorded:true};
     }
+    const payoutResult = await handlePayoutAction(c, action, input, user);
+    if (payoutResult !== undefined) return payoutResult;
     fail('ไม่พบคำสั่ง',404);
   });}catch(error:any){
     if(error.code==='23505')fail('ข้อมูลหรือรหัสวอยเชอร์นี้ถูกใช้แล้ว',409);

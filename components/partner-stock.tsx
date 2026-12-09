@@ -245,7 +245,7 @@ export function PartnerStock({
                             <b>{shortLotRef(lot.id)}</b>
                             <small className="partner-sub-meta">
                               <span className={`stock-type-pill ${lot.type === 'paper' ? 'paper' : 'digital'}`}>
-                                {lot.type === 'paper' ? `ฉบับกระดาษ (+${money(lot.shippingFee)})` : 'E-Voucher'}
+                                {lot.type === 'paper' ? 'ฉบับกระดาษ' : 'E-Voucher'}
                               </span> · {lotUnits.length} เลขในคลัง
                             </small>
                           </td>
@@ -308,7 +308,7 @@ export function PartnerStock({
                       <div>
                         <b>{shortLotRef(lot.id)}</b>{' '}
                         <span className={`stock-type-pill ${lot.type === 'paper' ? 'paper' : 'digital'}`}>
-                          {lot.type === 'paper' ? `ฉบับกระดาษ (+${money(lot.shippingFee)})` : 'E-Voucher'}
+                          {lot.type === 'paper' ? 'ฉบับกระดาษ' : 'E-Voucher'}
                         </span>
                       </div>
                       <Badge status={offerDisplayStatus(lot, today)} />

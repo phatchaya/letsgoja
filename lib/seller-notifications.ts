@@ -1,8 +1,9 @@
 import {tx} from './db';
+import {runPayoutScheduledJobs} from './payouts';
 
 /** Called daily by the Worker; unique dedupe_key prevents repeat notices. */
 export async function queueSellerNotices(){
-  return tx(async c=>{
+  const summary = await tx(async c=>{
     const expiry=await c.query(`insert into notifications(id,user_id,kind,message,dedupe_key)
       select gen_random_uuid()::text,s.owner_id,'expiry',
         'วอยเชอร์ '||o.room||' จะหมดอายุใน '||d.days||' วัน',
@@ -25,4 +26,6 @@ export async function queueSellerNotices(){
       on conflict do nothing`);
     return {expiry:expiry.rowCount??0,lowStock:stock.rowCount??0};
   });
+  const payouts = await runPayoutScheduledJobs();
+  return { ...summary, ...payouts };
 }

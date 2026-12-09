@@ -240,7 +240,7 @@ export function PartnerVouchers({
                             <small>
                               {offer.room || 'ยังไม่ได้ระบุห้อง'} ·{' '}
                               <span className={`stock-type-pill ${offer.type === 'paper' ? 'paper' : 'digital'}`}>
-                                {offer.type === 'paper' ? `ฉบับกระดาษ (+${money(offer.shippingFee)})` : 'E-Voucher'}
+                                {offer.type === 'paper' ? 'ฉบับกระดาษ' : 'E-Voucher'}
                               </span>
                             </small>
                           </div>
@@ -284,7 +284,7 @@ export function PartnerVouchers({
                         <small>
                           {offer.room || 'ยังไม่ได้ระบุห้อง'} ·{' '}
                           <span className={`stock-type-pill ${offer.type === 'paper' ? 'paper' : 'digital'}`}>
-                            {offer.type === 'paper' ? `ฉบับกระดาษ (+${money(offer.shippingFee)})` : 'E-Voucher'}
+                            {offer.type === 'paper' ? 'ฉบับกระดาษ' : 'E-Voucher'}
                           </span>
                         </small>
                       </div>
