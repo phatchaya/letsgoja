@@ -121,11 +121,10 @@ export function AdminVoucherDispatch({order,csrf}:{order:Order;csrf:string|null}
     }catch(cause){setError(cause instanceof Error?cause.message:'ส่งมอบไม่สำเร็จ');setBusy(false);}}
     const needle=filter.trim().toUpperCase();
     const shown=items.filter(item=>!needle||item.number.toUpperCase().includes(needle)||selected.includes(item.id));
-    return <div className="stack"><h3>เลือกเลข No. เพื่อส่งมอบ</h3>{!loaded?<button type="button" className="secondary button" disabled={busy} onClick={load}>ดูวอยเชอร์ที่พร้อมส่ง</button>:resend?<>
+    return <div className="stack" style={{ marginTop: 20 }}><h3>เลือกเลข No. เพื่อส่งมอบ</h3>{!loaded?<button type="button" className="secondary button" disabled={busy} onClick={load}>ดูวอยเชอร์ที่พร้อมส่ง</button>:resend?<>
         <p>ออเดอร์นี้เคยได้รับ No. {assigned.map(item=>item.number||item.id).join(', ')} ระบบจะส่งเลขเดิมซ้ำ ไม่จัดสรรใบใหม่</p>
         <button type="button" className="blue-button" disabled={busy} onClick={send}>ส่งเลขเดิมให้ผู้ซื้ออีกครั้ง</button></>:<>
-        <p>ออเดอร์ {order.id} · เลือก {order.quantity} ใบ · เลือกแล้ว {selected.length} · พร้อมส่ง {items.length} ใบ</p>
-        {lots.map(lot=>{const b=items.find(item=>item.offerId===lot.offer_id)?.batch??lot.offer_id; return <p key={lot.offer_id}>ชุด {b.slice(0,8).toUpperCase()}: เลือก {selected.filter(id=>items.find(item=>item.id===id)?.offerId===lot.offer_id).length} / {lot.quantity} ใบ</p>;})}
+        <p>เลือก {order.quantity} ใบ · เลือกแล้ว {selected.length} · พร้อมส่ง {items.length} ใบ</p>
         <Field label="ค้นหาเลข No."><input type="search" value={filter} onChange={e=>setFilter(e.target.value)} maxLength={200}/></Field>
         {shown.map(item=><label key={item.id} className="list-row"><input type="checkbox" checked={selected.includes(item.id)}
             disabled={!selected.includes(item.id)&&(selected.length>=order.quantity||selected.filter(id=>items.find(value=>value.id===id)?.offerId===item.offerId).length>=(lots.find(lot=>lot.offer_id===item.offerId)?.quantity??order.quantity))}
