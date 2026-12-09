@@ -127,17 +127,13 @@ export function PartnerOrders({
                         <p>{hotel?.thai || hotel?.name} — {o.snapshot.room}</p>
                         <small>{o.buyerName ? `ผู้ซื้อ: ${o.buyerName} · ` : ''}จำนวน: {o.quantity} ใบ · #{o.id}</small>
                       </div>
-                      <button
-                        type="button"
+                      <Link
+                        href={'/orders/' + o.id}
                         className="partner-btn-primary"
-                        onClick={() => {
-                          setFilter('paid');
-                          setOpenDispatchId(cur => (cur === o.id ? null : o.id));
-                        }}
                       >
                         <Icon name="send" size={16} />
                         {o.snapshot.type === 'paper' ? 'จัดส่งพัสดุ' : 'ส่ง E-Voucher'}
-                      </button>
+                      </Link>
                     </div>
                   );
                 })}
