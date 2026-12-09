@@ -2181,3 +2181,70 @@ html:has(dialog[data-stay-gallery]:modal) { overflow: hidden; }
     font-size: 26px;
   }
 }
+
+/* Admin Unified Pending Notification Popover */
+.admin-popover-wide {
+  width: min(390px, 92vw);
+}
+
+.admin-pop-section-title {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e6ebf4;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5b6476;
+}
+
+.admin-pop-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 250px;
+  overflow-y: auto;
+  margin-top: 4px;
+}
+
+.admin-pop-feed-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid #e6ebf4;
+  background: #f9fafd;
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.admin-pop-feed-item:hover {
+  border-color: #07175a;
+  background: #eef3ff;
+}
+
+.admin-pop-feed-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #07175a;
+}
+
+.admin-pop-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.admin-pop-tag.is-buyer {
+  background: #eaf1ff;
+  color: #07175a;
+}
+
+.admin-pop-tag.is-seller {
+  background: #fff1e6;
+  color: #c24d00;
+}

@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { BrandHome } from './brand';
-import { AppState, AuthNeeded, Empty, Icon, Mutate } from './ui';
+import { AppState, AuthNeeded, Empty, Icon, Mutate, money } from './ui';
 import type { AdminSection } from './admin-helpers';
 import { AdminDashboard } from './admin-dashboard';
 import { AdminOrders } from './admin-orders';
@@ -39,12 +39,113 @@ export function Admin({
         return <div className="shell inner"><Empty title="หน้านี้สำหรับเจ้าหน้าที่" body="บัญชีของคุณไม่มีสิทธิ์เข้าถึงงานแอดมิน" href="/profile" label="กลับโปรไฟล์" /></div>;
     }
 
+    const pendingSlips = useMemo(() => state.orders.filter(o => o.status === 'payment_review'), [state.orders]);
+    const pendingVouchers = useMemo(() => state.offers.filter(o => o.status === 'pending' || (o.status === 'draft' && (o.draftData?.requestedHotel || o.draftData?.requestedRoom))), [state.offers]);
+    const pendingAgencies = useMemo(() => state.stores.filter(s => s.status !== 'approved'), [state.stores]);
+    const openDisputes = useMemo(() => state.cases.filter(c => c.status === 'open'), [state.cases]);
+    const pendingBanks = state.admin?.pendingBanks ?? [];
+    const pendingWithdrawals = state.admin?.pendingWithdrawals ?? [];
+    const hotelNameById = useMemo(() => new Map(state.hotels.map(h => [h.id, h.thai || h.name])), [state.hotels]);
+    const orderById = useMemo(() => new Map(state.orders.map(o => [o.id, o])), [state.orders]);
+
     const badges = useMemo(() => ({
-        orders: state.orders.filter(o => o.status === 'payment_review').length,
-        vouchers: state.offers.filter(o => o.status === 'pending').length + state.offers.filter(o => o.status === 'draft' && (o.draftData?.requestedHotel || o.draftData?.requestedRoom)).length,
-        agencies: state.stores.filter(s => s.status !== 'approved').length,
-        disputes: state.cases.filter(c => c.status === 'open').length,
-    }), [state.orders, state.offers, state.stores, state.cases]);
+        orders: pendingSlips.length,
+        vouchers: pendingVouchers.length,
+        agencies: pendingAgencies.length,
+        disputes: openDisputes.length,
+        finance: pendingBanks.length + pendingWithdrawals.length,
+    }), [pendingSlips.length, pendingVouchers.length, pendingAgencies.length, openDisputes.length, pendingBanks.length, pendingWithdrawals.length]);
+
+    const actionableFeed = useMemo(() => {
+        const items: {
+            key: string;
+            source: 'ผู้ซื้อ' | 'ผู้ขาย';
+            title: string;
+            sub: string;
+            section: AdminSection;
+            statusFilter: string;
+            targetId: string;
+            search?: string;
+            time: number;
+        }[] = [];
+        for (const o of pendingSlips) {
+            items.push({
+                key: 'slip-' + o.id,
+                source: 'ผู้ซื้อ',
+                title: `ตรวจสลิปโอนเงิน #${o.id.slice(0, 12)}`,
+                sub: `${o.buyerName || 'ผู้ซื้อ'} · ${money(o.total)}`,
+                section: 'orders',
+                statusFilter: 'payment_review',
+                targetId: o.id,
+                search: o.id,
+                time: new Date(o.createdAt).getTime() || 0,
+            });
+        }
+        for (const v of pendingVouchers) {
+            const isReq = v.status === 'draft';
+            const hotelTitle = isReq ? String(v.draftData?.requestedHotel || 'คำขอเพิ่มโรงแรม/ห้อง') : (hotelNameById.get(v.hotelId) || v.hotelId);
+            items.push({
+                key: 'vch-' + v.id,
+                source: 'ผู้ขาย',
+                title: isReq ? `คำขอโรงแรม/ห้อง: ${hotelTitle}` : `ตรวจวอยเชอร์: ${hotelTitle}`,
+                sub: `${v.room || String(v.draftData?.room || '—')} · ${v.storeName || v.storeId}`,
+                section: 'vouchers',
+                statusFilter: 'pending',
+                targetId: v.id,
+                time: new Date(v.createdAt || 0).getTime() || 0,
+            });
+        }
+        for (const b of pendingBanks) {
+            items.push({
+                key: 'bank-' + b.id,
+                source: 'ผู้ขาย',
+                title: `ตรวจบัญชีธนาคาร: ${b.storeName}`,
+                sub: `${b.bankCode} · ${b.accountNumberMasked}`,
+                section: 'finance',
+                statusFilter: 'banks',
+                targetId: b.id,
+                time: new Date(b.updatedAt).getTime() || 0,
+            });
+        }
+        for (const w of pendingWithdrawals) {
+            items.push({
+                key: 'wd-' + w.id,
+                source: 'ผู้ขาย',
+                title: `คำขอถอนเงิน ${w.referenceNo}`,
+                sub: `${w.storeName} · ${money(w.netAmount)} (${w.status})`,
+                section: 'finance',
+                statusFilter: 'withdrawals',
+                targetId: w.id,
+                time: new Date(w.createdAt).getTime() || 0,
+            });
+        }
+        for (const s of pendingAgencies) {
+            items.push({
+                key: 'ag-' + s.id,
+                source: 'ผู้ขาย',
+                title: `อนุมัติเอเจนซี่: ${s.name}`,
+                sub: `สถานะ ${s.status}`,
+                section: 'agencies',
+                statusFilter: 'pending',
+                targetId: s.id,
+                time: 0,
+            });
+        }
+        for (const c of openDisputes) {
+            const o = orderById.get(c.orderId);
+            items.push({
+                key: 'case-' + c.id,
+                source: 'ผู้ซื้อ',
+                title: `ข้อร้องเรียน #${c.orderId.slice(0, 12)}`,
+                sub: `${c.reason.slice(0, 48)}${o ? ` · ${money(o.total)}` : ''}`,
+                section: 'disputes',
+                statusFilter: 'open',
+                targetId: c.orderId,
+                time: new Date(c.createdAt).getTime() || 0,
+            });
+        }
+        return items.sort((a, b) => b.time - a.time);
+    }, [pendingSlips, pendingVouchers, pendingBanks, pendingWithdrawals, pendingAgencies, openDisputes, hotelNameById, orderById]);
 
     function navigate(next: AdminSection, opts: { statusFilter?: string; search?: string; targetId?: string } = {}) {
         setSection(next);
@@ -93,14 +194,14 @@ export function Admin({
         { key: 'hotels', label: 'โรงแรมและห้องพัก', icon: 'building' },
         { key: 'stock', label: 'สต็อกและคลัง', icon: 'layers' },
         { key: 'buyers', label: 'จัดการผู้ซื้อ', icon: 'users' },
-        { key: 'finance', label: 'การเงินและค่าธรรมเนียม', icon: 'creditCard' },
+        { key: 'finance', label: 'การเงินและค่าธรรมเนียม', icon: 'creditCard', badge: badges.finance },
         { key: 'disputes', label: 'ข้อร้องเรียนและปัญหา', icon: 'headphones', badge: badges.disputes },
         { key: 'reports', label: 'รายงานและสถิติ', icon: 'chart' },
         { key: 'audit', label: 'ประวัติการดำเนินการ', icon: 'history' },
         { key: 'settings', label: 'ตั้งค่าระบบ', icon: 'settings' },
     ];
 
-    const totalNotices = badges.orders + badges.vouchers + badges.agencies + badges.disputes;
+    const totalNotices = badges.orders + badges.vouchers + badges.agencies + badges.disputes + badges.finance;
 
     return (
         <div className="admin-app">
@@ -177,20 +278,54 @@ export function Admin({
                                 {totalNotices > 0 && <span className="admin-top-badge">{totalNotices}</span>}
                             </button>
                             {showNotices && (
-                                <div className="admin-popover">
+                                <div className="admin-popover admin-popover-wide">
                                     <div className="admin-row-between"><strong>งานที่รอแอดมินตรวจสอบ ({totalNotices})</strong><button type="button" className="admin-icon-btn" onClick={() => setShowNotices(false)}><Icon name="close" size={15} /></button></div>
                                     <button type="button" className="admin-pop-item" onClick={() => { setShowNotices(false); navigate('orders', { statusFilter: 'payment_review' }); }}>
-                                        <span>สลิปโอนเงินรอตรวจสอบ</span><b>{badges.orders}</b>
+                                        <span>สลิปโอนเงินรอตรวจสอบ (ผู้ซื้อ)</span><b>{badges.orders}</b>
                                     </button>
                                     <button type="button" className="admin-pop-item" onClick={() => { setShowNotices(false); navigate('vouchers', { statusFilter: 'pending' }); }}>
-                                        <span>รายการวอยเชอร์รอตรวจสอบ</span><b>{badges.vouchers}</b>
+                                        <span>วอยเชอร์ / คำขอโรงแรมรอตรวจ (ผู้ขาย)</span><b>{badges.vouchers}</b>
+                                    </button>
+                                    <button type="button" className="admin-pop-item" onClick={() => { setShowNotices(false); navigate('finance', { statusFilter: 'banks' }); }}>
+                                        <span>บัญชีธนาคาร Agency รอตรวจสอบ (ผู้ขาย)</span><b>{pendingBanks.length}</b>
+                                    </button>
+                                    <button type="button" className="admin-pop-item" onClick={() => { setShowNotices(false); navigate('finance', { statusFilter: 'withdrawals' }); }}>
+                                        <span>คำขอถอนเงิน Agency รอดำเนินการ (ผู้ขาย)</span><b>{pendingWithdrawals.length}</b>
                                     </button>
                                     <button type="button" className="admin-pop-item" onClick={() => { setShowNotices(false); navigate('agencies', { statusFilter: 'pending' }); }}>
-                                        <span>เอเจนซี่รออนุมัติ</span><b>{badges.agencies}</b>
+                                        <span>เอเจนซี่รออนุมัติ (ผู้ขาย)</span><b>{badges.agencies}</b>
                                     </button>
                                     <button type="button" className="admin-pop-item" onClick={() => { setShowNotices(false); navigate('disputes', { statusFilter: 'open' }); }}>
-                                        <span>ข้อร้องเรียนค้างอยู่</span><b>{badges.disputes}</b>
+                                        <span>ข้อร้องเรียนค้างอยู่ (ผู้ซื้อ)</span><b>{badges.disputes}</b>
                                     </button>
+                                    {actionableFeed.length > 0 && (
+                                        <>
+                                            <div className="admin-pop-section-title">กดรายการเพื่อเปิดตรวจสอบทันที</div>
+                                            <div className="admin-pop-feed">
+                                                {actionableFeed.map(item => (
+                                                    <button
+                                                        key={item.key}
+                                                        type="button"
+                                                        className="admin-pop-feed-item"
+                                                        onClick={() => {
+                                                            setShowNotices(false);
+                                                            navigate(item.section, {
+                                                                statusFilter: item.statusFilter,
+                                                                targetId: item.targetId,
+                                                                search: item.search,
+                                                            });
+                                                        }}
+                                                    >
+                                                        <div className="admin-pop-feed-top">
+                                                            <span className={`admin-pop-tag ${item.source === 'ผู้ซื้อ' ? 'is-buyer' : 'is-seller'}`}>{item.source}</span>
+                                                            <strong>{item.title}</strong>
+                                                        </div>
+                                                        <small className="admin-muted">{item.sub}</small>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -237,12 +372,12 @@ export function Admin({
                             onOpenCase={orderId => navigate('disputes', { statusFilter: 'open', targetId: orderId })}
                         />
                     )}
-                    {section === 'agencies' && <AdminAgencies state={state} mutate={mutate} initialStatus={navOpts.statusFilter} />}
+                    {section === 'agencies' && <AdminAgencies state={state} mutate={mutate} initialStatus={navOpts.statusFilter} initialTargetId={navOpts.targetId} />}
                     {section === 'vouchers' && <AdminVouchers state={state} mutate={mutate} initialStatus={navOpts.statusFilter} initialTargetId={navOpts.targetId} />}
                     {section === 'hotels' && <AdminHotels state={state} mutate={mutate} />}
                     {section === 'stock' && <AdminStock state={state} />}
                     {section === 'buyers' && <AdminBuyers state={state} />}
-                    {section === 'finance' && <AdminFinance state={state} mutate={mutate} initialStatus={navOpts.statusFilter} />}
+                    {section === 'finance' && <AdminFinance state={state} mutate={mutate} initialStatus={navOpts.statusFilter} initialTargetId={navOpts.targetId} />}
                     {section === 'disputes' && <AdminDisputes state={state} mutate={mutate} initialStatus={navOpts.statusFilter} initialTargetId={navOpts.targetId} />}
                     {section === 'reports' && <AdminReports state={state} />}
                     {section === 'audit' && <AdminAudit state={state} />}

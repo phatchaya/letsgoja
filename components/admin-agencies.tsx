@@ -6,17 +6,20 @@ export function AdminAgencies({
     state,
     mutate,
     initialStatus = 'all',
+    initialTargetId,
 }: {
     state: AppState;
     mutate: Mutate;
     initialStatus?: string;
+    initialTargetId?: string;
 }) {
     const [statusFilter, setStatusFilter] = useState(initialStatus);
     const [search, setSearch] = useState('');
-    const [selectedId, setSelectedId] = useState('');
+    const [selectedId, setSelectedId] = useState(initialTargetId || '');
     const [busy, setBusy] = useState(false);
 
     useEffect(() => { setStatusFilter(initialStatus); }, [initialStatus]);
+    useEffect(() => { if (initialTargetId) setSelectedId(initialTargetId); }, [initialTargetId]);
 
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();

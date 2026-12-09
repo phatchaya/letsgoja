@@ -145,12 +145,20 @@ export function AdminFinance({
   state,
   mutate,
   initialStatus = 'overview',
+  initialTargetId,
 }: {
   state: AppState;
   mutate: Mutate;
   initialStatus?: string;
+  initialTargetId?: string;
 }) {
-  const [mainTab, setMainTab] = useState<MainTab>('withdrawals');
+  const [mainTab, setMainTab] = useState<MainTab>(
+    (['withdrawals', 'banks', 'commissions', 'reconciliation', 'orders'].includes(initialStatus)
+      ? initialStatus
+      : ['received', 'payable', 'paid', 'refunds', 'fees'].includes(initialStatus)
+        ? 'orders'
+        : 'withdrawals') as MainTab,
+  );
   const [wdFilter, setWdFilter] = useState<string>('all');
   const [wdSearch, setWdSearch] = useState('');
   const [selectedWd, setSelectedWd] = useState<AdminPayoutPayload['withdrawals'][number] | null>(null);
@@ -183,11 +191,32 @@ export function AdminFinance({
   const [page, setPage] = useState(1);
 
   useEffect(() => {
-    if (['overview', 'received', 'payable', 'paid', 'refunds', 'fees'].includes(initialStatus) && initialStatus !== 'overview') {
+    if (['withdrawals', 'banks', 'commissions', 'reconciliation', 'orders'].includes(initialStatus)) {
+      setMainTab(initialStatus as MainTab);
+      return;
+    }
+    if (['received', 'payable', 'paid', 'refunds', 'fees'].includes(initialStatus)) {
       setMainTab('orders');
       setOrderTab(initialStatus as OrderSubTab);
     }
   }, [initialStatus]);
+
+  useEffect(() => {
+    if (!initialTargetId || !data) return;
+    if (initialStatus === 'banks') {
+      const matchBank = data.bankAccounts.find(b => b.id === initialTargetId || b.storeId === initialTargetId);
+      if (matchBank) {
+        setReviewBank(matchBank);
+        setBankRejectReason('');
+      }
+      return;
+    }
+    const matchWd = data.withdrawals.find(w => w.id === initialTargetId || w.referenceNo === initialTargetId);
+    if (matchWd) {
+      setSelectedWd(matchWd);
+      setActionNote(matchWd.adminNote || '');
+    }
+  }, [initialTargetId, initialStatus, data]);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);

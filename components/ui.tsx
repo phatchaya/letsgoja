@@ -174,6 +174,7 @@ export type AppState = {
     notifications: {
         id: string;
         title?: string;
+        kind?: string;
         message?: string;
         orderId?: string;
         createdAt: string;
@@ -192,6 +193,24 @@ export type AppState = {
         rates: Record<string, unknown>[];
         audit: Record<string, unknown>[];
         ledger?: Record<string, unknown>[];
+        pendingWithdrawals?: {
+            id: string;
+            referenceNo: string;
+            storeId: string;
+            storeName: string;
+            amount: number;
+            netAmount: number;
+            status: string;
+            createdAt: string;
+        }[];
+        pendingBanks?: {
+            id: string;
+            storeId: string;
+            storeName: string;
+            bankCode: string;
+            accountNumberMasked: string;
+            updatedAt: string;
+        }[];
     };
     config?: {
         appEnv?: 'local' | 'preview' | 'production';
