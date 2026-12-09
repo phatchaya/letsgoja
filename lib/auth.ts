@@ -7,13 +7,13 @@ import type {User} from './types';
 
 export const sessionCookie='letsgoja_session';
 export const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
-const columns='u.id,u.email,u.name,u.role,u.phone,u.address,u.avatar';
+const columns='u.id,u.email,u.name,u.role,u.phone,u.address,u.avatar,u.created_at';
 export type Session={user:User;csrf:string;hash:string};
 export async function getSession():Promise<Session|null>{
  const token=(await cookies()).get(sessionCookie)?.value;
  if(!token||!/^[a-f0-9]{64}$/.test(token))return null;
  const hash=digest(token);
- const result=await query(`SELECT ${columns},s.csrf FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()`,[hash]);
+ const result=await query(`SELECT ${columns}, s.created_at AS last_login_at, EXISTS(SELECT 1 FROM line_identities li WHERE li.user_id=u.id) AS line_linked, s.csrf FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()`,[hash]);
  const row=result.rows[0];if(!row)return null;
  const {csrf,...user}=row;return {user,csrf,hash};
 }

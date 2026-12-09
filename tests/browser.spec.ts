@@ -78,6 +78,7 @@ test('buyer and seller complete digital and paper delivery in separate sessions;
     await buyer.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click();
     await expect(buyer).toHaveURL(new RegExp('/orders/' + orderIds[0] + '$'));
     await buyer.goto('/profile');
+    await buyer.getByRole('button', { name: 'แก้ไขข้อมูล' }).click();
     await buyer.getByLabel('ชื่อที่แสดง', { exact: true }).fill('นักเดินทางทดสอบ');
     await buyer.getByLabel('เบอร์โทรศัพท์').fill('0812345678');
     await buyer.getByRole('button', { name: 'บันทึกโปรไฟล์', exact: true }).click();
