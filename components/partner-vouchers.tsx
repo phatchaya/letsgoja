@@ -40,6 +40,13 @@ export function PartnerVouchers({
 
   const hotelMap = new Map(hotels.map(h => [h.id, h]));
 
+  const digitalAvail = offers
+    .filter(o => o.status === 'approved' && o.type !== 'paper')
+    .reduce((sum, o) => sum + (o.available || 0), 0);
+  const paperAvail = offers
+    .filter(o => o.status === 'approved' && o.type === 'paper')
+    .reduce((sum, o) => sum + (o.available || 0), 0);
+
   const counts = {
     active: offers.filter(o => ['active', 'sold-out'].includes(offerDisplayStatus(o, today))).length,
     paused: offers.filter(o => ['paused', 'ready'].includes(offerDisplayStatus(o, today))).length,
@@ -138,6 +145,11 @@ export function PartnerVouchers({
         <div>
           <h1>วอยเชอร์ที่ลงขาย</h1>
           <p>จัดการสินค้า สต็อก และสถานะการขายได้ในหน้าเดียว</p>
+          <div className="stock-type-pills" aria-label="สรุปสต็อกแยกตามประเภท">
+            <span className="stock-type-pill">พร้อมขายรวม <b>{digitalAvail + paperAvail}</b> ใบ</span>
+            <span className="stock-type-pill digital">E-Voucher เหลือ <b>{digitalAvail}</b> ใบ</span>
+            <span className="stock-type-pill paper">ฉบับกระดาษ เหลือ <b>{paperAvail}</b> ใบ</span>
+          </div>
         </div>
         <div className="partner-head-actions">
           <button type="button" className="partner-btn-primary" onClick={onCreateOffer}>
@@ -225,7 +237,12 @@ export function PartnerVouchers({
                           {hotel?.img && <img src={hotel.img} alt="" loading="lazy" />}
                           <div>
                             <b>{hotel?.thai || hotel?.name || 'ยังไม่ได้เลือกโรงแรม'}</b>
-                            <small>{offer.room || 'ยังไม่ได้ระบุห้อง'} · {typeText(offer)}</small>
+                            <small>
+                              {offer.room || 'ยังไม่ได้ระบุห้อง'} ·{' '}
+                              <span className={`stock-type-pill ${offer.type === 'paper' ? 'paper' : 'digital'}`}>
+                                {offer.type === 'paper' ? `ฉบับกระดาษ (+${money(offer.shippingFee)})` : 'E-Voucher'}
+                              </span>
+                            </small>
                           </div>
                         </div>
                       </td>
@@ -264,7 +281,12 @@ export function PartnerVouchers({
                       {hotel?.img && <img src={hotel.img} alt="" loading="lazy" />}
                       <div>
                         <b>{hotel?.thai || hotel?.name || 'ยังไม่ได้เลือกโรงแรม'}</b>
-                        <small>{offer.room || 'ยังไม่ได้ระบุห้อง'} · {typeText(offer)}</small>
+                        <small>
+                          {offer.room || 'ยังไม่ได้ระบุห้อง'} ·{' '}
+                          <span className={`stock-type-pill ${offer.type === 'paper' ? 'paper' : 'digital'}`}>
+                            {offer.type === 'paper' ? `ฉบับกระดาษ (+${money(offer.shippingFee)})` : 'E-Voucher'}
+                          </span>
+                        </small>
                       </div>
                     </div>
                     <Badge status={dStatus} />

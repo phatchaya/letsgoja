@@ -4,6 +4,8 @@ export type CarrierOption = {
   trackingUrl?: (tracking: string) => string;
 };
 
+export const DEFAULT_PAPER_SHIPPING_FEE_SATANG = 5000;
+
 export const THAI_CARRIERS: readonly CarrierOption[] = [
   {
     value: 'ไปรษณีย์ไทย (EMS / ลงทะเบียน)',

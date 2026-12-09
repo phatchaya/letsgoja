@@ -1,11 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, date, Field, Icon, money, typeText, type AppState, type Mutate, type Offer } from './ui';
 import { uploadVoucherFiles } from './voucher-files';
 import { voucherFileLimitMB, voucherFileTypes, voucherImageLimitMB, voucherPdfLimitMB } from '../lib/voucher-file-format';
 import { parseVoucherSerialFile } from '../lib/voucher-serial-import';
+import { variantGroupKey } from '../lib/batch-package';
+import { DEFAULT_PAPER_SHIPPING_FEE_SATANG } from '../lib/shipping';
 import { bangkokToday, daysUntil, offerDisplayStatus, shortLotRef, type PartnerUnit } from './partner-helpers';
 
 export type StockDrawerMode = 'replenish' | 'copy' | 'new';
@@ -98,12 +100,17 @@ export function PartnerStock({
   const summary = groupLots.reduce((acc, o) => {
     const lotUnits = unitsByOffer.get(o.id) ?? [];
     acc.total += lotUnits.length || o.quantity || 0;
-    acc.available += o.status === 'approved' ? (o.available || 0) : 0;
+    if (o.status === 'approved') {
+      const avail = o.available || 0;
+      acc.available += avail;
+      if (o.type === 'paper') acc.paperAvailable += avail;
+      else acc.digitalAvailable += avail;
+    }
     acc.reserved += o.reservedCount ?? 0;
     acc.sold += o.soldCount ?? 0;
     acc.expired += o.expiredCount ?? 0;
     return acc;
-  }, { total: 0, available: 0, reserved: 0, sold: 0, expired: 0 });
+  }, { total: 0, available: 0, digitalAvailable: 0, paperAvailable: 0, reserved: 0, sold: 0, expired: 0 });
 
   return (
     <div className="partner-stack">
@@ -156,7 +163,9 @@ export function PartnerStock({
             </div>
             <div className="partner-stock-strip">
               <span>ทั้งหมด <b>{summary.total}</b></span>
-              <span>พร้อมขาย <b>{summary.available}</b></span>
+              <span>พร้อมขายรวม <b>{summary.available}</b></span>
+              <span>E-Voucher <b>{summary.digitalAvailable}</b></span>
+              <span>ฉบับกระดาษ <b>{summary.paperAvailable}</b></span>
               <span>จองแล้ว <b>{summary.reserved}</b></span>
               <span>ขายแล้ว <b>{summary.sold}</b></span>
               <span>หมดอายุ <b>{summary.expired}</b></span>
@@ -234,7 +243,11 @@ export function PartnerStock({
                         <tr key={lot.id}>
                           <td>
                             <b>{shortLotRef(lot.id)}</b>
-                            <small className="partner-sub-meta">{typeText(lot)} · {lotUnits.length} เลขในคลัง</small>
+                            <small className="partner-sub-meta">
+                              <span className={`stock-type-pill ${lot.type === 'paper' ? 'paper' : 'digital'}`}>
+                                {lot.type === 'paper' ? `ฉบับกระดาษ (+${money(lot.shippingFee)})` : 'E-Voucher'}
+                              </span> · {lotUnits.length} เลขในคลัง
+                            </small>
                           </td>
                           <td>
                             <small className="partner-sub-meta">ทุน {lot.cost != null ? money(lot.cost) : '—'}</small>
@@ -292,7 +305,12 @@ export function PartnerStock({
                 return (
                   <article className="partner-card partner-stack" key={lot.id}>
                     <div className="row">
-                      <div><b>{shortLotRef(lot.id)}</b> <small className="muted">· {typeText(lot)}</small></div>
+                      <div>
+                        <b>{shortLotRef(lot.id)}</b>{' '}
+                        <span className={`stock-type-pill ${lot.type === 'paper' ? 'paper' : 'digital'}`}>
+                          {lot.type === 'paper' ? `ฉบับกระดาษ (+${money(lot.shippingFee)})` : 'E-Voucher'}
+                        </span>
+                      </div>
                       <Badge status={offerDisplayStatus(lot, today)} />
                     </div>
                     <div className="partner-card-meta-row">
@@ -363,6 +381,7 @@ export function StockDrawer({
   const currentLot = lot && !['archived', 'suspended', 'draft'].includes(lot.status) ? lot : activeLots[0];
   const hotelMap = new Map(state.hotels.map(h => [h.id, h]));
 
+  const [stockType, setStockType] = useState<'digital' | 'paper'>(currentLot?.type === 'paper' ? 'paper' : 'digital');
   const [addQty, setAddQty] = useState(1);
   const [serialText, setSerialText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -372,11 +391,28 @@ export function StockDrawer({
   const [savedMsg, setSavedMsg] = useState('');
   const uploadRef = useRef<Awaited<ReturnType<typeof uploadVoucherFiles>> | null>(null);
 
+  useEffect(() => {
+    if (!open) return;
+    setStockType(currentLot?.type === 'paper' ? 'paper' : 'digital');
+    uploadRef.current = null;
+  }, [open, currentLot?.id, currentLot?.type]);
+
   if (!open) return null;
 
-  const managedCount = currentLot?.managedDocumentCount ?? 0;
-  const isAppend = Boolean(currentLot && managedCount > 0);
-  const requiredFileCount = isAppend ? addQty : (currentLot ? currentLot.quantity + addQty : addQty);
+  const siblingLot = currentLot && stockType !== currentLot.type
+    ? activeLots.find(o =>
+      o.type === stockType
+      && variantGroupKey(o) === variantGroupKey(currentLot)
+      && (o.cost ?? null) === (currentLot.cost ?? null))
+    : undefined;
+  const targetLot = currentLot
+    ? (stockType === currentLot.type ? currentLot : siblingLot)
+    : undefined;
+  const isParallelNew = Boolean(currentLot && stockType !== currentLot.type && !siblingLot);
+
+  const managedCount = targetLot?.managedDocumentCount ?? 0;
+  const isAppend = Boolean(targetLot && managedCount > 0);
+  const requiredFileCount = !targetLot ? addQty : (isAppend ? addQty : targetLot.quantity + addQty);
 
   const parsedSerials = serialText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
 
@@ -406,63 +442,70 @@ export function StockDrawer({
     }
 
     const store = state.stores.find(s => s.ownerId === state.me?.id);
+    const baseLot = targetLot || currentLot;
     setBusy(true);
     setError('');
     setSavedMsg('');
     try {
-      const batch = await uploadVoucherFiles(files, state.csrf || '', currentLot.id, uploadRef.current, next => {
+      const batch = await uploadVoucherFiles(files, state.csrf || '', targetLot?.id, uploadRef.current, next => {
         uploadRef.current = next;
       });
-      const newQuantity = isAppend ? managedCount + addQty : currentLot.quantity + addQty;
+      const newQuantity = !targetLot ? addQty : (isAppend ? managedCount + addQty : targetLot.quantity + addQty);
+      const shippingFee = targetLot
+        ? (targetLot.type === 'paper' ? (targetLot.shippingFee || DEFAULT_PAPER_SHIPPING_FEE_SATANG) : 0)
+        : (stockType === 'paper' ? DEFAULT_PAPER_SHIPPING_FEE_SATANG : 0);
       const result = await mutate('offer.save', {
-        offerId: currentLot.id,
-        hotelId: currentLot.hotelId,
-        room: currentLot.room,
-        type: currentLot.type,
-        price: currentLot.price,
-        cost: currentLot.cost ?? 0,
+        offerId: targetLot?.id,
+        hotelId: baseLot.hotelId,
+        room: baseLot.room,
+        type: stockType,
+        price: baseLot.price,
+        cost: baseLot.cost ?? 0,
         quantity: newQuantity,
-        expires: currentLot.expires,
-        validFrom: currentLot.validFrom || '',
-        stayDays: currentLot.stayDays ?? [],
-        stayExclusions: currentLot.stayExclusions || '',
-        bookingEmail: currentLot.bookingEmail || '',
-        nights: currentLot.nights,
-        guests: currentLot.guests,
-        breakfast: Boolean(currentLot.breakfast),
-        weekend: Boolean(currentLot.weekend),
-        terms: currentLot.terms || 'ตามเงื่อนไขโรงแรม',
-        review: currentLot.review || '',
-        reviewOwner: currentLot.reviewOwner || store?.reviewOwner || '',
-        source: currentLot.source || store?.source || 'โรงแรมออกให้',
-        blackouts: currentLot.blackouts ?? [],
-        mandatoryFees: currentLot.mandatoryFees ?? 0,
-        shippingFee: currentLot.shippingFee ?? 0,
-        shippingFeeType: currentLot.shippingFeeType || 'per-order',
-        dispatchDays: currentLot.dispatchDays ?? 0,
-        deliveryMode: currentLot.deliveryMode || 'manual',
-        children: currentLot.children || 'สอบถามโรงแรม',
-        bookingNotice: currentLot.bookingNotice || 'สอบถามโรงแรม',
-        transfer: currentLot.transfer || 'ตามเงื่อนไขโรงแรม',
-        rooms: currentLot.rooms ?? 1,
-        childCount: currentLot.childCount ?? 0,
-        inclusions: currentLot.inclusions || '',
-        bookBy: currentLot.bookBy || '',
-        cancellationTerms: currentLot.cancellationTerms || '',
-        weekendSurcharge: currentLot.weekendSurcharge ?? 0,
-        extraBedCharge: currentLot.extraBedCharge ?? 0,
-        childSurcharge: currentLot.childSurcharge ?? 0,
-        reviewPhotos: currentLot.reviewPhotos ?? [],
+        expires: baseLot.expires,
+        validFrom: baseLot.validFrom || '',
+        stayDays: baseLot.stayDays ?? [],
+        stayExclusions: baseLot.stayExclusions || '',
+        bookingEmail: baseLot.bookingEmail || '',
+        nights: baseLot.nights,
+        guests: baseLot.guests,
+        breakfast: Boolean(baseLot.breakfast),
+        weekend: Boolean(baseLot.weekend),
+        terms: baseLot.terms || 'ตามเงื่อนไขโรงแรม',
+        review: baseLot.review || '',
+        reviewOwner: baseLot.reviewOwner || store?.reviewOwner || '',
+        source: baseLot.source || store?.source || 'โรงแรมออกให้',
+        blackouts: baseLot.blackouts ?? [],
+        mandatoryFees: baseLot.mandatoryFees ?? 0,
+        shippingFee,
+        shippingFeeType: 'per-order',
+        dispatchDays: stockType === 'paper' ? (baseLot.dispatchDays || 2) : 0,
+        deliveryMode: baseLot.deliveryMode || 'manual',
+        children: baseLot.children || 'สอบถามโรงแรม',
+        bookingNotice: baseLot.bookingNotice || 'สอบถามโรงแรม',
+        transfer: baseLot.transfer || 'ตามเงื่อนไขโรงแรม',
+        rooms: baseLot.rooms ?? 1,
+        childCount: baseLot.childCount ?? 0,
+        inclusions: baseLot.inclusions || '',
+        bookBy: baseLot.bookBy || '',
+        cancellationTerms: baseLot.cancellationTerms || '',
+        weekendSurcharge: baseLot.weekendSurcharge ?? 0,
+        extraBedCharge: baseLot.extraBedCharge ?? 0,
+        childSurcharge: baseLot.childSurcharge ?? 0,
+        reviewPhotos: baseLot.reviewPhotos ?? [],
         resaleConfirmed: true,
-        publishOnApproval: currentLot.publishOnApproval !== false,
+        publishOnApproval: baseLot.publishOnApproval !== false,
         voucherUploadToken: batch.token,
         voucherSerials: parsedSerials,
       });
       if (result !== undefined) {
         onSuccess();
+        const msg = isParallelNew
+          ? `สร้างล็อต${stockType === 'paper' ? 'ฉบับกระดาษ (+฿50)' : ' E-Voucher'} คู่ขนานใหม่เรียบร้อยแล้ว (ส่งรอแอดมินอนุมัติ)`
+          : `เพิ่มสต็อกเข้า ${shortLotRef((targetLot || currentLot).id)} เรียบร้อยแล้ว`;
         if (keepOpen) {
           resetInputs();
-          setSavedMsg(`เพิ่มสต็อกเข้า ${shortLotRef(currentLot.id)} เรียบร้อยแล้ว`);
+          setSavedMsg(msg);
         } else {
           resetInputs();
           onClose();
@@ -530,7 +573,7 @@ export function StockDrawer({
               >
                 {activeLots.map(o => (
                   <option key={o.id} value={o.id}>
-                    {hotelMap.get(o.hotelId)?.thai || hotelMap.get(o.hotelId)?.name} · {o.room} ({shortLotRef(o.id)} · คงเหลือ {o.available})
+                    {hotelMap.get(o.hotelId)?.thai || hotelMap.get(o.hotelId)?.name} · {o.room} [{typeText(o)} · {shortLotRef(o.id)} · คงเหลือ {o.available}]
                   </option>
                 ))}
               </select>
@@ -542,12 +585,40 @@ export function StockDrawer({
           {currentLot && mode === 'replenish' && (
             <>
               <div className="partner-lot-readonly">
+                <span>ประเภท: <b>{typeText(currentLot)}</b></span>
                 <span>ราคาขาย: <b>{money(currentLot.price)}</b></span>
                 <span>ต้นทุน: <b>{currentLot.cost != null ? money(currentLot.cost) : '—'}</b></span>
                 <span>วันหมดอายุ: <b>{date(currentLot.expires)}</b></span>
               </div>
 
-              {!isAppend && (
+              <fieldset className="partner-mode-fieldset">
+                <legend>รูปแบบวอยเชอร์ที่ต้องการเพิ่มสต็อก *</legend>
+                <label className={`partner-radio-card ${stockType === 'digital' ? 'active' : ''}`}>
+                  <input type="radio" name="stock-voucher-type" checked={stockType === 'digital'} onChange={() => { setStockType('digital'); uploadRef.current = null; }} />
+                  <div>
+                    <b>E-Voucher (ส่งออนไลน์ผ่านระบบ)</b>
+                    <small>ค่าจัดส่ง ฿0 · ส่งเลข No. และไฟล์เข้าบัญชีผู้ซื้อ</small>
+                  </div>
+                </label>
+                <label className={`partner-radio-card ${stockType === 'paper' ? 'active' : ''}`}>
+                  <input type="radio" name="stock-voucher-type" checked={stockType === 'paper'} onChange={() => { setStockType('paper'); uploadRef.current = null; }} />
+                  <div>
+                    <b>ฉบับกระดาษ (ส่งทางไปรษณีย์ / พัสดุ)</b>
+                    <small>คิดค่าจัดส่ง +฿50 ต่อคำสั่งซื้อ · รูปใช้ให้แอดมินตรวจสต็อกเท่านั้น</small>
+                  </div>
+                </label>
+              </fieldset>
+
+              {siblingLot && (
+                <p className="notice">จะเติมสต็อกเข้าล็อตคู่ขนาน {typeText(siblingLot)} ({shortLotRef(siblingLot.id)} · คงเหลือ {siblingLot.available} ใบ)</p>
+              )}
+              {isParallelNew && (
+                <p className="notice">
+                  ยังไม่มีล็อต{stockType === 'paper' ? 'ฉบับกระดาษ' : ' E-Voucher'} ของแพ็กเกจนี้ ระบบจะสร้างล็อตคู่ขนานใหม่ด้วยราคา/เงื่อนไขเดิม
+                  {stockType === 'paper' ? ' พร้อมค่าจัดส่ง +฿50 ต่อคำสั่งซื้อ' : ''}
+                </p>
+              )}
+              {!isParallelNew && !isAppend && targetLot && (
                 <p className="notice">ล็อตนี้ยังไม่มีไฟล์รายใบที่ผูกไว้ ระบบต้องแนบไฟล์ครบทั้งล็อต ({requiredFileCount} ไฟล์) หรือเลือก "คัดลอกจากล็อตเดิม" เพื่อขึ้นล็อตใหม่</p>
               )}
 

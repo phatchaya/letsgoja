@@ -468,6 +468,20 @@ export function OfferEditor({ initial, template, copyTerms = false, state, mutat
         setDirty(true);
         setDraft(d => ({ ...d, [name]: value }));
     }
+    function setVoucherType(nextType: string) {
+        setDirty(true);
+        setDraft(d => ({
+            ...d,
+            type: nextType,
+            ...(nextType === 'paper'
+                ? {
+                    shippingFee: d.shippingFee === 0 ? 50 : d.shippingFee,
+                    shippingFeeType: 'per-order',
+                    dispatchDays: d.dispatchDays === 0 ? 2 : d.dispatchDays,
+                }
+                : { shippingFee: 0 }),
+        }));
+    }
     function toggleDay(day: VoucherStayDay) {
         setDirty(true);
         setDraft(d => {
@@ -525,7 +539,7 @@ export function OfferEditor({ initial, template, copyTerms = false, state, mutat
     <section className="panel stack"><h2>โรงแรมและห้องพัก</h2><div className="field"><label htmlFor="seller-hotel-name">โรงแรม</label><div className="seller-hotel-combobox"><input id="seller-hotel-name" type="text" role="combobox" aria-autocomplete="list" aria-expanded={hotelSuggestionsOpen&&hotelOptions.length>0} aria-controls="seller-hotel-suggestions" aria-invalid={!!hotelError} autoComplete="off" required value={hotelQuery} placeholder="พิมพ์ชื่อโรงแรม เช่น Amari" onFocus={()=>setHotelSuggestionsOpen(true)} onChange={e=>{setHotelQuery(e.target.value);set('hotelId','');setHotelSuggestionsOpen(true);setHotelSuggestionIndex(0);setHotelError('');}} onKeyDown={e=>{if(e.key==='Escape'){setHotelSuggestionsOpen(false);}else if(e.key==='ArrowDown'&&hotelOptions.length){e.preventDefault();setHotelSuggestionIndex(i=>(i+1)%hotelOptions.length);}else if(e.key==='ArrowUp'&&hotelOptions.length){e.preventDefault();setHotelSuggestionIndex(i=>(i-1+hotelOptions.length)%hotelOptions.length);}else if(e.key==='Enter'&&hotelSuggestionsOpen&&hotelOptions.length){e.preventDefault();const h=hotelOptions[hotelSuggestionIndex];chooseHotel(h.id,h.name);}}}/>{hotelSuggestionsOpen&&hotelOptions.length>0&&<div id="seller-hotel-suggestions" role="listbox" className="seller-hotel-suggestions">{hotelOptions.map((h,i)=><button type="button" role="option" aria-selected={i===hotelSuggestionIndex} className={i===hotelSuggestionIndex?'active':''} key={h.id} onClick={()=>chooseHotel(h.id,h.name)}>{h.name}{h.city?` · ${h.city}`:''}</button>)}</div>}</div>{hotelError&&<small className="error" role="alert">{hotelError}</small>}</div>
         {hotel && <div className="seller-hotel"><img src={hotel.img} alt=""/><div className="seller-hotel-info"><strong>{hotel.name}</strong><small>{[hotel.area, hotel.city].filter(Boolean).join(' · ') || hotel.thai}</small></div><span className="seller-hotel-badge">เลือกแล้ว</span></div>}
         <Field label="รูมไทป์">{input('room', 'text', { required: true, maxLength: 100, placeholder:'พิมพ์ประเภทห้องตามวอยเชอร์' })}</Field>
-        <Field label="ประเภทวอยเชอร์"><select value={draft.type} onChange={e=>set('type',e.target.value)}>
+        <Field label="ประเภทวอยเชอร์"><select value={draft.type} onChange={e=>setVoucherType(e.target.value)}>
             <option value="digital">E-Voucher</option><option value="paper">ฉบับกระดาษ</option></select></Field>
         </section>
     <section className="panel stack"><h2>เงื่อนไขการใช้วอยเชอร์</h2><div className="form-grid"><Field label="จำนวนคืนต่อใบ">{input('nights', 'number', { min: 1, max: 30, required: true })}</Field><Field label="จำนวนผู้ใหญ่">{input('guests', 'number', { min: 1, max: 12, required: true })}</Field><Field label="วันหมดอายุ">{input('expires', 'date', { required: true, min: new Date().toISOString().slice(0, 10) })}</Field></div><div className="form-grid">
@@ -610,7 +624,7 @@ export function OfferEditor({ initial, template, copyTerms = false, state, mutat
             <Field label="ราคาขายต่อใบ (บาท)">{input('price', 'number', { min: 1, max: 1000000, step: '0.01', required: true })}</Field>
         </div>
         <p className="muted pricing-note">ค่าฝากขายคิด {state.settings.feeBps / 100}% จากกำไร (ราคาขายหักต้นทุนต่อใบ)</p><hr /><div className="pricing-summary"><Amount label="ราคาขายต่อใบ" value={draft.price ? money(Math.round(draft.price * 100)) : '—'}/><Amount label={`ค่าฝากขาย ${state.settings.feeBps / 100}% ของกำไร`} value={fee === null ? 'ระบุต้นทุนก่อน' : money(fee)}/><Amount label="ยอดรับหลังหักค่าฝากขายต่อใบ" value={fee === null ? 'ระบุต้นทุนก่อน' : money(Math.round(draft.price * 100) - fee)} total/></div>
-        <Field label="วิธีส่งมอบวอยเชอร์"><select value={draft.type} onChange={e=>set('type',e.target.value)}>
+        <Field label="วิธีส่งมอบวอยเชอร์"><select value={draft.type} onChange={e=>setVoucherType(e.target.value)}>
             <option value="digital">E-Voucher (ส่งออนไลน์ผ่านระบบ)</option><option value="paper">จัดส่งทางไปรษณีย์ / พัสดุ (ฉบับกระดาษ)</option></select></Field>
         {draft.type==='paper' ? <div className="form-grid">
             <Field label="ค่าจัดส่ง (บาท)">{input('shippingFee','number',{min:0,step:'0.01',required:true,placeholder:'ใส่ 0 หากส่งฟรี'})}</Field>

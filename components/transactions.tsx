@@ -1,16 +1,16 @@
 'use client';
 import { VoucherDetailsRows } from './voucher-details';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AppState, Mutate, Offer, Order, Field, Head, Badge, Demo, Product, Amount, Empty, AuthNeeded, money, date, Icon } from './ui';
 import { FilePreviewModal } from './file-preview';
 import {postMarketplace} from './marketplace-api';
-import {batchPackageKey} from '../lib/batch-package';
+import {batchPackageKey, variantGroupKey} from '../lib/batch-package';
 import {BuyerMyVouchers} from './buyer-vouchers';
 import {getOrderVoucherExpiry, parseIsoDate} from '../lib/voucher-wallet';
 import {formatThaiAddress, parseThaiAddress} from '../lib/thai-address';
-import {THAI_CARRIERS, OTHER_CARRIER_VALUE, getTrackingUrl} from '../lib/shipping';
+import {DEFAULT_PAPER_SHIPPING_FEE_SATANG, THAI_CARRIERS, OTHER_CARRIER_VALUE, getTrackingUrl} from '../lib/shipping';
 const bankAccount='025-3-33742-7';
 async function uploadProofFile(orderId:string,file:File,csrf:string|null){
     if(file.size>20*1024*1024)throw new Error('รูปหลักฐานจัดส่งต้องไม่เกิน 20 MB');
@@ -191,10 +191,49 @@ export function Checkout({ state, offer: o, mutate }: {
     state: AppState;
     offer: Offer;
     mutate: Mutate;
-}) { const router = useRouter(); const [quantity, setQuantity] = useState(1), [busy, setBusy] = useState(false); const packageStock=(o.type==='digital'||o.isRealVoucher)?state.offers.filter(candidate=>candidate.available>0&&batchPackageKey(candidate)===batchPackageKey(o)).reduce((sum,candidate)=>sum+candidate.available,0):o.available; if (!state.me)
-    return <div className="shell inner"><AuthNeeded path={'/checkout/' + o.id}/></div>; const h = state.hotels.find(h => h.id === o.hotelId); const shipping = o.shippingFee * (o.shippingFeeType==='per-item'?quantity:1); const bankTransfer = state.config?.appEnv === 'production'; const addressParts = parseThaiAddress(state.me.address); return <div className="shell inner"><div className="crumb"><Link href={'/offers/' + o.id}>รายละเอียดวอยเชอร์</Link><Icon name="right" size={13}/>ยืนยันคำสั่งซื้อ</div><Head title="ตรวจสอบก่อนสั่งซื้อ" body={bankTransfer?"เลือกจำนวนวอยเชอร์และช่องทางโอนเงินเข้าบัญชี":"เลือกจำนวนและข้อมูลรับวอยเชอร์ จากนั้นชำระเงินจำลอง"}>{bankTransfer?null:<Demo />}</Head><form className="split-grid" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); try {
+}) {
+    const router = useRouter();
+    const [quantity, setQuantity] = useState(1);
+    const [busy, setBusy] = useState(false);
+    const [selectedType, setSelectedType] = useState<'digital' | 'paper'>(o.type === 'paper' ? 'paper' : 'digital');
+    useEffect(() => {
+        setSelectedType(o.type === 'paper' ? 'paper' : 'digital');
+    }, [o.id, o.type]);
+
+    const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+    const isOfferLive = (c: Offer) => c.status === 'approved' && c.available > 0 && c.expires >= todayIso;
+    const groupKey = variantGroupKey(o);
+    const siblings = state.offers.filter(c => c.id === o.id || (isOfferLive(c) && variantGroupKey(c) === groupKey));
+    const digitalLots = siblings.filter(c => c.type !== 'paper' && isOfferLive(c)).sort((a, b) => a.expires.localeCompare(b.expires) || a.id.localeCompare(b.id));
+    const paperLots = siblings.filter(c => c.type === 'paper' && isOfferLive(c)).sort((a, b) => a.expires.localeCompare(b.expires) || a.id.localeCompare(b.id));
+    const digitalAvail = digitalLots.reduce((sum, c) => sum + c.available, 0);
+    const paperAvail = paperLots.reduce((sum, c) => sum + c.available, 0);
+    const digitalOffer = digitalLots[0] || (o.type !== 'paper' ? o : undefined);
+    const paperOffer = paperLots[0] || (o.type === 'paper' ? o : undefined);
+    const activeOffer = (selectedType === 'paper' ? paperOffer : digitalOffer) || o;
+    const paperShippingFee = paperOffer?.shippingFee ?? DEFAULT_PAPER_SHIPPING_FEE_SATANG;
+
+    const packageStock = (activeOffer.type === 'digital' || activeOffer.isRealVoucher)
+        ? state.offers.filter(candidate => isOfferLive(candidate) && batchPackageKey(candidate) === batchPackageKey(activeOffer)).reduce((sum, candidate) => sum + candidate.available, 0)
+        : activeOffer.available;
+
+    if (!state.me) return <div className="shell inner"><AuthNeeded path={'/checkout/' + o.id}/></div>;
+    const h = state.hotels.find(h => h.id === activeOffer.hotelId);
+    const shipping = activeOffer.type === 'paper'
+        ? activeOffer.shippingFee * (activeOffer.shippingFeeType === 'per-item' ? quantity : 1)
+        : 0;
+    const bankTransfer = state.config?.appEnv === 'production';
+    const addressParts = parseThaiAddress(state.me.address);
+
+    function switchType(nextType: 'digital' | 'paper') {
+        setSelectedType(nextType);
+        const nextMax = nextType === 'paper' ? (paperAvail || paperOffer?.available || 1) : (digitalAvail || digitalOffer?.available || 1);
+        setQuantity(q => Math.min(Math.max(1, q), Math.max(1, nextMax)));
+    }
+
+    return <div className="shell inner"><div className="crumb"><Link href={'/offers/' + activeOffer.id}>รายละเอียดวอยเชอร์</Link><Icon name="right" size={13}/>ยืนยันคำสั่งซื้อ</div><Head title="ตรวจสอบก่อนสั่งซื้อ" body={bankTransfer?"เลือกจำนวนวอยเชอร์และช่องทางโอนเงินเข้าบัญชี":"เลือกจำนวนและข้อมูลรับวอยเชอร์ จากนั้นชำระเงินจำลอง"}>{bankTransfer?null:<Demo />}</Head><form className="split-grid" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); try {
     let address = state.me?.email || '';
-    if (o.type === 'paper') {
+    if (activeOffer.type === 'paper') {
         const formatted = formatThaiAddress({
             houseNo: String(f.get('addrHouseNo') || ''),
             soi: String(f.get('addrSoi') || ''),
@@ -209,13 +248,27 @@ export function Checkout({ state, offer: o, mutate }: {
             ? `${formatted} (โทร. ${recipientPhone})`.trim()
             : formatted;
     }
-    const order = await mutate('checkout', { offerId: o.id, quantity, address });
+    const order = await mutate('checkout', { offerId: activeOffer.id, quantity, address });
     if (order?.id || order?.orderId)
         router.push('/orders/' + (order.id || order.orderId));
 }
 finally {
     setBusy(false);
-} }}><div className="stack"><section className="panel"><h2>วอยเชอร์ที่เลือก</h2><Product offer={o} hotel={h}/><hr /><div className="form-grid"><Field label="จำนวนใบ"><input type="number" min={1} max={packageStock} value={quantity} onChange={e => setQuantity(Number(e.target.value))} required/></Field><Field label="ผู้รับ"><input readOnly value={state.me.name}/></Field></div>{o.type === 'paper' ? <>
+} }}><div className="stack"><section className="panel"><h2>วอยเชอร์ที่เลือก</h2><Product offer={activeOffer} hotel={h}/>
+    <div className="delivery-choice-wrap" style={{ marginTop: 14 }}>
+        <small className="delivery-choice-title">เลือกรูปแบบการรับวอยเชอร์</small>
+        <div className="delivery-choice-grid" role="group" aria-label="เลือกรูปแบบการรับวอยเชอร์">
+            <button type="button" className={`delivery-choice-card ${activeOffer.type !== 'paper' ? 'is-active' : ''}`} disabled={!digitalOffer || digitalAvail === 0} onClick={() => switchType('digital')}>
+                <b>E-Voucher (ส่งออนไลน์)</b>
+                <small>{digitalAvail > 0 ? `ฟรีค่าส่ง · เหลือ ${digitalAvail} ใบ` : 'หมดชั่วคราว'}</small>
+            </button>
+            <button type="button" className={`delivery-choice-card ${activeOffer.type === 'paper' ? 'is-active' : ''}`} disabled={!paperOffer || paperAvail === 0} onClick={() => switchType('paper')}>
+                <b>ฉบับกระดาษ (ไปรษณีย์)</b>
+                <small>{paperAvail > 0 ? `+${money(paperShippingFee)} ต่อคำสั่งซื้อ · เหลือ ${paperAvail} ใบ` : 'หมดชั่วคราว'}</small>
+            </button>
+        </div>
+    </div>
+    <hr /><div className="form-grid"><Field label="จำนวนใบ"><input type="number" min={1} max={packageStock} value={quantity} onChange={e => setQuantity(Number(e.target.value))} required/></Field><Field label="ผู้รับ"><input readOnly value={state.me.name}/></Field></div>{activeOffer.type === 'paper' ? <>
     <fieldset className="bp-address-group">
         <legend className="bp-address-legend">ที่อยู่จัดส่งต้นฉบับกระดาษ</legend>
         <div className="bp-address-grid">
@@ -245,8 +298,8 @@ finally {
             </Field>
         </div>
     </fieldset>
-    {o.dispatchDays && o.dispatchDays > 0 ? <p className="notice">ร้านเตรียมจัดส่งภายใน {o.dispatchDays} วันทำการหลังแอดมินยืนยันยอด</p> : null}
-</> : <p className="notice">E-Voucher จะแสดงในออเดอร์ส่วนตัวของคุณหลังร้านจัดส่ง ไม่ส่งรหัสบัตรผ่านหน้าสาธารณะ</p>}</section><section className="panel"><h2>เงื่อนไขที่ควรทราบ</h2><p className="voucher-terms">{o.terms}</p><div className="info-list"><VoucherDetailsRows offer={o}/></div><p className="muted">{o.nights} คืน · {o.guests} คน</p><label className="check-field"><input type="checkbox" required/>ฉันอ่านเงื่อนไขแล้ว และทราบว่าต้องติดต่อโรงแรมเพื่อจองวันเข้าพักตามห้องว่าง</label></section></div><aside className="panel"><h2>สรุปคำสั่งซื้อ</h2>{bankTransfer&&<div className="bank-choice"><h3>เลือกช่องทางการชำระเงิน</h3><label className="check-field"><input type="radio" name="paymentMethod" value="bank_transfer" defaultChecked required/>โอนเงินเข้าบัญชี · ธนาคารกสิกรไทย</label></div>}<Amount label={`วอยเชอร์ ${quantity || 0} ใบ`} value={money(o.price * (quantity || 0))}/><Amount label="ค่าจัดส่ง" value={money(shipping)}/><Amount label={bankTransfer?"ยอดโอนเข้าบัญชี":"ยอดชำระจำลอง"} value={money(o.price * (quantity || 0) + shipping)} total/><p className="notice"><Icon name="shield"/> กันสต็อกชั่วคราวระหว่างชำระเงิน แอดมินจะตรวจยอดโอนก่อนยืนยันคำสั่งซื้อ</p><button className="blue-button full" disabled={busy || o.available < 1}>{busy ? 'กำลังสร้างออเดอร์…' : bankTransfer?'สร้างคำสั่งซื้อและดูบัญชีโอนเงิน':state.config?.paymentsMode==='opn_test'?'สร้างคำสั่งซื้อและรับ QR ทดสอบ':'สร้างคำสั่งซื้อและไปชำระจำลอง'}</button>{bankTransfer?<p className="muted">หลังโอนโปรดแนบสลิป แอดมินจะตรวจยอดเงินเข้าก่อนยืนยัน</p>:<p className="mock-note">ไม่มีการตัดเงินจริง รอบนี้ใช้เงินและบัตรจำลอง</p>}</aside></form></div>; }
+    {activeOffer.dispatchDays && activeOffer.dispatchDays > 0 ? <p className="notice">ร้านเตรียมจัดส่งภายใน {activeOffer.dispatchDays} วันทำการหลังแอดมินยืนยันยอด</p> : null}
+</> : <p className="notice">E-Voucher จะแสดงในออเดอร์ส่วนตัวของคุณหลังร้านจัดส่ง ไม่ส่งรหัสบัตรผ่านหน้าสาธารณะ</p>}</section><section className="panel"><h2>เงื่อนไขที่ควรทราบ</h2><p className="voucher-terms">{activeOffer.terms}</p><div className="info-list"><VoucherDetailsRows offer={activeOffer}/></div><p className="muted">{activeOffer.nights} คืน · {activeOffer.guests} คน</p><label className="check-field"><input type="checkbox" required/>ฉันอ่านเงื่อนไขแล้ว และทราบว่าต้องติดต่อโรงแรมเพื่อจองวันเข้าพักตามห้องว่าง</label></section></div><aside className="panel"><h2>สรุปคำสั่งซื้อ</h2>{bankTransfer&&<div className="bank-choice"><h3>เลือกช่องทางการชำระเงิน</h3><label className="check-field"><input type="radio" name="paymentMethod" value="bank_transfer" defaultChecked required/>โอนเงินเข้าบัญชี · ธนาคารกสิกรไทย</label></div>}<Amount label={`วอยเชอร์ ${quantity || 0} ใบ`} value={money(activeOffer.price * (quantity || 0))}/><Amount label={activeOffer.type === 'paper' ? (activeOffer.shippingFeeType === 'per-item' ? 'ค่าจัดส่ง (ต่อใบ)' : 'ค่าจัดส่ง (ต่อคำสั่งซื้อ)') : 'ค่าจัดส่ง'} value={activeOffer.type === 'paper' ? money(shipping) : 'ฟรี'}/><Amount label={bankTransfer?"ยอดโอนเข้าบัญชี":"ยอดชำระจำลอง"} value={money(activeOffer.price * (quantity || 0) + shipping)} total/><p className="notice"><Icon name="shield"/> กันสต็อกชั่วคราวระหว่างชำระเงิน แอดมินจะตรวจยอดโอนก่อนยืนยันคำสั่งซื้อ</p><button className="blue-button full" disabled={busy || packageStock < 1}>{busy ? 'กำลังสร้างออเดอร์…' : bankTransfer?'สร้างคำสั่งซื้อและดูบัญชีโอนเงิน':state.config?.paymentsMode==='opn_test'?'สร้างคำสั่งซื้อและรับ QR ทดสอบ':'สร้างคำสั่งซื้อและไปชำระจำลอง'}</button>{bankTransfer?<p className="muted">หลังโอนโปรดแนบสลิป แอดมินจะตรวจยอดเงินเข้าก่อนยืนยัน</p>:<p className="mock-note">ไม่มีการตัดเงินจริง รอบนี้ใช้เงินและบัตรจำลอง</p>}</aside></form></div>; }
 export function VoucherList({ state }: {
     state: AppState;
 }) { if (!state.me)

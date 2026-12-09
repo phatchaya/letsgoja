@@ -2,9 +2,10 @@
 import { VoucherDetailsRows } from './voucher-details';
 import { StayGallery } from './stay-gallery';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppState, Mutate, Hotel, Offer, Icon, Empty, money, date, typeText, safeExternal } from './ui';
-import { batchPackageKey } from '../lib/batch-package';
+import { batchPackageKey, variantGroupKey } from '../lib/batch-package';
+import { DEFAULT_PAPER_SHIPPING_FEE_SATANG } from '../lib/shipping';
 const normalize = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0e47-\u0e4e\s’'\-ฯ]/g, '');
 const available = (o: Offer) => o.status === 'approved' && o.available > 0 && o.expires >= new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 const featuredOrder = new Map(['movenpick', 'amari-phuket', 'salil', 'amari-huahin', 'amari-pattaya', 'amari-bangsaen', 'horizon', 'pullman-phuket', 'sofitel-krabi', 'amari-samui'].map((id, index) => [id, index]));
@@ -70,7 +71,7 @@ export function HotelDetail({ hotel: h, state, mutate }: {
                 <div className="offers">
                     {roomGroups.size ? Array.from(roomGroups, ([room, batches]) => {
                         const grouped = new Map<string, Offer[]>();
-                        for (const batch of batches) { const key=batchPackageKey(batch); const matches=grouped.get(key); if(matches) matches.push(batch); else grouped.set(key,[batch]); }
+                        for (const batch of batches) { const key=type?batchPackageKey(batch):variantGroupKey(batch); const matches=grouped.get(key); if(matches) matches.push(batch); else grouped.set(key,[batch]); }
                         const packages=Array.from(grouped.values()).map(lots=>lots.sort((a,b)=>a.expires.localeCompare(b.expires)||a.id.localeCompare(b.id)));
                         return <section key={room} aria-label={'ประเภทห้อง ' + room} style={{ border: '1px solid var(--lgj-line)', borderRadius: 14, overflow: 'hidden', background: 'var(--lgj-surface)' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 14 }}>
@@ -78,11 +79,23 @@ export function HotelDetail({ hotel: h, state, mutate }: {
                                     alt={'รูปห้อง ' + room} loading="lazy" style={{ width: 76, height: 68, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }}/>
                                 <div><h3 style={{ margin: 0 }}>{room}</h3><small>{packages.length} แพ็กเกจให้เลือก</small></div>
                             </div>
-                            {packages.map((lots, index) => {const o=lots[0], total=lots.reduce((n,lot)=>n+lot.available,0);return (
+                            {packages.map((lots, index) => {
+                                const digitalLots = lots.filter(l => l.type !== 'paper');
+                                const paperLots = lots.filter(l => l.type === 'paper');
+                                const o = digitalLots[0] || paperLots[0] || lots[0];
+                                const digitalAvail = digitalLots.reduce((n, lot) => n + lot.available, 0);
+                                const paperAvail = paperLots.reduce((n, lot) => n + lot.available, 0);
+                                const total = digitalAvail + paperAvail;
+                                const paperShipping = paperLots[0]?.shippingFee ?? DEFAULT_PAPER_SHIPPING_FEE_SATANG;
+                                return (
                                 <article key={o.id} className="offer-row" style={{ border: 0, borderTop: '1px solid var(--lgj-line)', borderRadius: 0, gap: 0 }}>
                                     <div className="offer-main" style={{ padding: '14px 16px' }}>
                                         <h4 style={{ margin: 0, fontSize: 15 }}>แพ็กเกจ {index + 1} · {o.nights} คืน · {o.guests} คน</h4>
-                                        <div className="minor-line"><Icon name="bed" size={16}/>{typeText(o)} · {o.breakfast ? 'รวมอาหารเช้า' : 'ไม่รวมอาหารเช้า'} · ใช้ถึง {date(o.expires)}</div>
+                                        <div className="minor-line"><Icon name="bed" size={16}/>{o.breakfast ? 'รวมอาหารเช้า' : 'ไม่รวมอาหารเช้า'} · ใช้ถึง {date(o.expires)}</div>
+                                        <div className="stock-type-pills" style={{ marginTop: 8 }}>
+                                            {digitalAvail > 0 ? <span className="stock-type-pill digital">E-Voucher เหลือ <b>{digitalAvail}</b> ใบ (ฟรีค่าส่ง)</span> : null}
+                                            {paperAvail > 0 ? <span className="stock-type-pill paper">ฉบับกระดาษ เหลือ <b>{paperAvail}</b> ใบ (+{money(paperShipping)} ค่าส่ง)</span> : null}
+                                        </div>
                                         <p style={{ margin: '8px 0 0', fontSize: 12, lineHeight: 1.5, color: 'var(--lgj-text-muted)', whiteSpace: 'pre-line' }}>
                                             {o.terms.length > 180 ? o.terms.slice(0, 180) + '…' : o.terms}
                                         </p>
@@ -109,7 +122,40 @@ export function HotelDetail({ hotel: h, state, mutate }: {
 export function OfferDetail({ offer: o, state }: {
     offer: Offer;
     state: AppState;
-}) { const h = state.hotels.find(h => h.id === o.hotelId)!; return <div className="shell inner"><div className="crumb"><Link href="/hotels">ค้นหาโรงแรม</Link><Icon name="right" size={13}/><Link href={'/hotels/' + h.id}>{h.name}</Link><Icon name="right" size={13}/>รายละเอียดวอยเชอร์</div><div className="offer-detail"><div><img className="detail-img" src={h.img} alt={h.name}/><div className="offer-copy"><span className="lead-kicker"><Icon name="pin" size={16}/>{h.city}</span><h1>{h.name}</h1><h2>{o.room}</h2><div className="tagrow"><span>{o.nights} คืน · {o.guests} คน</span><span>{typeText(o)}</span><span>{o.breakfast ? 'รวมอาหารเช้า' : 'ไม่รวมอาหารเช้า'}</span>{!o.stayDays?.length ? <span>{o.weekend ? 'ใช้คืนเสาร์ได้ตามเงื่อนไข' : 'งดใช้คืนเสาร์'}</span> : null}</div><h3>เงื่อนไขวอยเชอร์</h3><p className="voucher-terms">{o.terms}</p><div className="info-list"><VoucherDetailsRows offer={o}/><p className="notice">การซื้อวอยเชอร์ยังไม่ยืนยันห้องพัก กรุณาติดต่อโรงแรมเพื่อสำรองห้องพักตามเงื่อนไข</p>{o.blackouts?.length ? <p><b>วันที่งดใช้</b> {o.blackouts.map(date).join(', ')}</p> : null}<p><b>สิทธิ์เด็ก</b> {o.children || 'สอบถามโรงแรมก่อนจอง'}</p><p><b>จองล่วงหน้า</b> {o.bookingNotice || 'สอบถามโรงแรมก่อนจอง'}</p><p><b>ค่าบังคับเพิ่มเติม</b> {o.mandatoryFees === null ? 'ยังไม่ทราบ กรุณาตรวจสอบเงื่อนไข' : money(o.mandatoryFees)}</p><p><b>การโอนสิทธิ์</b> {o.transfer || 'ตามเงื่อนไขของโรงแรม'}</p><p><b>ค่าจัดส่ง</b> {money(o.shippingFee)}</p></div><section id="review"><h3>รูปห้องพักและรีวิว</h3>{o.review?.trim() && o.review.trim() !== 'ไม่มี' ? <p>{o.review}</p> : null}<StayGallery key={o.id} hotel={h.name} cover={h.img} room={o.room} reviewPhotos={o.reviewPhotos}/></section></div></div><aside className="purchase"><hr /><small>ราคาวอยเชอร์ต่อใบ</small><strong>{money(o.price)}</strong><div className="avail">เหลือ {o.available} ใบ · {typeText(o)}</div><PriceComparison comparison={o.comparison}/>{available(o) && !o.requiresRealPayment ? <Link className="blue-button" href={state.me ? '/checkout/' + o.id : '/login?returnTo=' + encodeURIComponent('/checkout/' + o.id)}>เลือกซื้อวอยเชอร์</Link> : <button className="blue-button" disabled>วอยเชอร์หมดหรือยังไม่พร้อมขาย</button>}<p><Icon name="shield" size={17}/> {state.config?.appEnv==='production'?"โอนเข้าบัญชีกสิกรไทยและแนบสลิปเพื่อให้แอดมินตรวจยอด":"พักเงินจนกว่าคุณจะยืนยันรับ"}</p><hr /><p>ซื้อวอยเชอร์แล้วติดต่อโรงแรมเพื่อจองวันเข้าพัก การจองขึ้นอยู่กับห้องว่าง</p>{state.config?.appEnv==='production'?null:<p className="mock-note">ราคา วอยเชอร์ และการชำระเงินเป็นข้อมูลจำลอง</p>}</aside></div><div className="mobile-purchase"><div><small>ราคาต่อใบ · เหลือ {o.available} ใบ</small><strong>{money(o.price)}</strong></div>{available(o)&&!o.requiresRealPayment?<Link className="blue-button" href={state.me ? "/checkout/"+o.id : "/login?returnTo="+encodeURIComponent("/checkout/"+o.id)}>ซื้อวอยเชอร์</Link>:<button className="blue-button" disabled>{o.requiresRealPayment?'รอเปิดระบบชำระเงินจริง':'หมดแล้ว'}</button>}</div></div>; }
+}) {
+    const h = state.hotels.find(h => h.id === o.hotelId)!;
+    const [selectedType, setSelectedType] = useState<'digital' | 'paper'>(o.type === 'paper' ? 'paper' : 'digital');
+    useEffect(() => {
+        setSelectedType(o.type === 'paper' ? 'paper' : 'digital');
+    }, [o.id, o.type]);
+
+    const groupKey = variantGroupKey(o);
+    const siblings = state.offers.filter(c => c.id === o.id || (available(c) && variantGroupKey(c) === groupKey));
+    const digitalLots = siblings.filter(c => c.type !== 'paper' && available(c)).sort((a, b) => a.expires.localeCompare(b.expires) || a.id.localeCompare(b.id));
+    const paperLots = siblings.filter(c => c.type === 'paper' && available(c)).sort((a, b) => a.expires.localeCompare(b.expires) || a.id.localeCompare(b.id));
+    const digitalAvail = digitalLots.reduce((sum, c) => sum + c.available, 0);
+    const paperAvail = paperLots.reduce((sum, c) => sum + c.available, 0);
+    const digitalOffer = digitalLots[0] || (o.type !== 'paper' ? o : undefined);
+    const paperOffer = paperLots[0] || (o.type === 'paper' ? o : undefined);
+    const activeOffer = (selectedType === 'paper' ? paperOffer : digitalOffer) || o;
+    const activeAvail = activeOffer.type === 'paper' ? (paperAvail || activeOffer.available) : (digitalAvail || activeOffer.available);
+    const paperShippingFee = paperOffer?.shippingFee ?? DEFAULT_PAPER_SHIPPING_FEE_SATANG;
+
+    return <div className="shell inner"><div className="crumb"><Link href="/hotels">ค้นหาโรงแรม</Link><Icon name="right" size={13}/><Link href={'/hotels/' + h.id}>{h.name}</Link><Icon name="right" size={13}/>รายละเอียดวอยเชอร์</div><div className="offer-detail"><div><img className="detail-img" src={h.img} alt={h.name}/><div className="offer-copy"><span className="lead-kicker"><Icon name="pin" size={16}/>{h.city}</span><h1>{h.name}</h1><h2>{activeOffer.room}</h2><div className="tagrow"><span>{activeOffer.nights} คืน · {activeOffer.guests} คน</span><span>{typeText(activeOffer)}</span><span>{activeOffer.breakfast ? 'รวมอาหารเช้า' : 'ไม่รวมอาหารเช้า'}</span>{!activeOffer.stayDays?.length ? <span>{activeOffer.weekend ? 'ใช้คืนเสาร์ได้ตามเงื่อนไข' : 'งดใช้คืนเสาร์'}</span> : null}</div><h3>เงื่อนไขวอยเชอร์</h3><p className="voucher-terms">{activeOffer.terms}</p><div className="info-list"><VoucherDetailsRows offer={activeOffer}/><p className="notice">การซื้อวอยเชอร์ยังไม่ยืนยันห้องพัก กรุณาติดต่อโรงแรมเพื่อสำรองห้องพักตามเงื่อนไข</p>{activeOffer.blackouts?.length ? <p><b>วันที่งดใช้</b> {activeOffer.blackouts.map(date).join(', ')}</p> : null}<p><b>สิทธิ์เด็ก</b> {activeOffer.children || 'สอบถามโรงแรมก่อนจอง'}</p><p><b>จองล่วงหน้า</b> {activeOffer.bookingNotice || 'สอบถามโรงแรมก่อนจอง'}</p><p><b>ค่าบังคับเพิ่มเติม</b> {activeOffer.mandatoryFees === null ? 'ยังไม่ทราบ กรุณาตรวจสอบเงื่อนไข' : money(activeOffer.mandatoryFees)}</p><p><b>การโอนสิทธิ์</b> {activeOffer.transfer || 'ตามเงื่อนไขของโรงแรม'}</p><p><b>ค่าจัดส่ง</b> {activeOffer.type === 'paper' ? `${money(activeOffer.shippingFee)} (${activeOffer.shippingFeeType === 'per-item' ? 'ต่อใบ' : 'ต่อคำสั่งซื้อ'})` : 'ฟรี (ส่งออนไลน์)'}</p></div><section id="review"><h3>รูปห้องพักและรีวิว</h3>{activeOffer.review?.trim() && activeOffer.review.trim() !== 'ไม่มี' ? <p>{activeOffer.review}</p> : null}<StayGallery key={activeOffer.id} hotel={h.name} cover={h.img} room={activeOffer.room} reviewPhotos={activeOffer.reviewPhotos}/></section></div></div><aside className="purchase">
+        <div className="delivery-choice-wrap">
+            <small className="delivery-choice-title">รูปแบบการรับวอยเชอร์</small>
+            <div className="delivery-choice-grid" role="group" aria-label="รูปแบบการรับวอยเชอร์">
+                <button type="button" className={`delivery-choice-card ${activeOffer.type !== 'paper' ? 'is-active' : ''}`} disabled={!digitalOffer || digitalAvail === 0} onClick={() => setSelectedType('digital')}>
+                    <b>E-Voucher</b>
+                    <small>{digitalAvail > 0 ? `ฟรีค่าส่ง · เหลือ ${digitalAvail} ใบ` : 'หมดชั่วคราว'}</small>
+                </button>
+                <button type="button" className={`delivery-choice-card ${activeOffer.type === 'paper' ? 'is-active' : ''}`} disabled={!paperOffer || paperAvail === 0} onClick={() => setSelectedType('paper')}>
+                    <b>ฉบับกระดาษ</b>
+                    <small>{paperAvail > 0 ? `+${money(paperShippingFee)} / ออเดอร์ · เหลือ ${paperAvail} ใบ` : 'หมดชั่วคราว'}</small>
+                </button>
+            </div>
+        </div>
+        <hr /><small>ราคาวอยเชอร์ต่อใบ</small><strong>{money(activeOffer.price)}</strong><div className="avail">เหลือ {activeAvail} ใบ · {typeText(activeOffer)}{activeOffer.type === 'paper' ? ` · ค่าส่ง +${money(activeOffer.shippingFee)}` : ''}</div><PriceComparison comparison={activeOffer.comparison}/>{available(activeOffer) && !activeOffer.requiresRealPayment ? <Link className="blue-button" href={state.me ? '/checkout/' + activeOffer.id : '/login?returnTo=' + encodeURIComponent('/checkout/' + activeOffer.id)}>เลือกซื้อวอยเชอร์</Link> : <button className="blue-button" disabled>วอยเชอร์หมดหรือยังไม่พร้อมขาย</button>}<p><Icon name="shield" size={17}/> {state.config?.appEnv==='production'?"โอนเข้าบัญชีกสิกรไทยและแนบสลิปเพื่อให้แอดมินตรวจยอด":"พักเงินจนกว่าคุณจะยืนยันรับ"}</p><hr /><p>ซื้อวอยเชอร์แล้วติดต่อโรงแรมเพื่อจองวันเข้าพัก การจองขึ้นอยู่กับห้องว่าง</p>{state.config?.appEnv==='production'?null:<p className="mock-note">ราคา วอยเชอร์ และการชำระเงินเป็นข้อมูลจำลอง</p>}</aside></div><div className="mobile-purchase"><div><small>{typeText(activeOffer)} · เหลือ {activeAvail} ใบ{activeOffer.type === 'paper' ? ` (+${money(activeOffer.shippingFee)})` : ''}</small><strong>{money(activeOffer.price)}</strong></div>{available(activeOffer)&&!activeOffer.requiresRealPayment?<Link className="blue-button" href={state.me ? "/checkout/"+activeOffer.id : "/login?returnTo="+encodeURIComponent("/checkout/"+activeOffer.id)}>ซื้อวอยเชอร์</Link>:<button className="blue-button" disabled>{activeOffer.requiresRealPayment?'รอเปิดระบบชำระเงินจริง':'หมดแล้ว'}</button>}</div></div>; }
 function PriceComparison({ comparison: c }: {
     comparison?: Record<string, unknown>;
 }) { if (!c)
