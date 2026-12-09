@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { THAI_BANK_OPTIONS } from '../lib/payout-provider';
 import { AppState, Field, Icon, Mutate } from './ui';
 
 export function AdminSettings({ state, mutate }: { state: AppState; mutate: Mutate }) {
@@ -17,6 +18,28 @@ export function AdminSettings({ state, mutate }: { state: AppState; mutate: Muta
     const [wdEnabled, setWdEnabled] = useState(true);
     const [liveEnabled, setLiveEnabled] = useState(false);
     const [payoutMsg, setPayoutMsg] = useState('');
+
+    // Platform receiving bank account (customer bank transfer)
+    const curBank = state.settings.receivingBank;
+    const isPresetBank = THAI_BANK_OPTIONS.some(b => b.code === curBank?.bankCode);
+    const [recBankChoice, setRecBankChoice] = useState(curBank?.bankCode ? (isPresetBank ? curBank.bankCode : 'CUSTOM') : 'KBANK');
+    const [recCustomCode, setRecCustomCode] = useState(!isPresetBank ? (curBank?.bankCode || '') : '');
+    const [recBankName, setRecBankName] = useState(curBank?.bankName || 'ธนาคารกสิกรไทย');
+    const [recAccName, setRecAccName] = useState(curBank?.accountName || 'LetsGoJa');
+    const [recAccNum, setRecAccNum] = useState(curBank?.accountNumber || '025-3-33742-7');
+    const [recNote, setRecNote] = useState(curBank?.note || '');
+    const [recMsg, setRecMsg] = useState('');
+
+    useEffect(() => {
+        if (!curBank) return;
+        const known = THAI_BANK_OPTIONS.some(b => b.code === curBank.bankCode);
+        setRecBankChoice(known ? curBank.bankCode : 'CUSTOM');
+        setRecCustomCode(known ? '' : curBank.bankCode);
+        setRecBankName(curBank.bankName);
+        setRecAccName(curBank.accountName);
+        setRecAccNum(curBank.accountNumber);
+        setRecNote(curBank.note || '');
+    }, [curBank]);
 
     const admins = (state.admin?.users || []).filter(u => u.role === 'admin');
 
@@ -125,6 +148,68 @@ export function AdminSettings({ state, mutate }: { state: AppState; mutate: Muta
                     </form>
                 </section>
             </div>
+
+            <section className="admin-card admin-stack">
+                <h2><Icon name="building" size={18} /> บัญชีธนาคารรับโอนจากลูกค้า (Platform Receiving Account)</h2>
+                <p className="admin-muted">บัญชีนี้จะแสดงให้ผู้ซื้อเห็นในหน้าชำระเงินและแนบสลิป (สามารถเปลี่ยนเป็นธนาคารคลิกซ์ / CLICX Bank หรือธนาคารอื่นได้ทันที คำสั่งซื้อเดิมจะจำ Snapshot บัญชี ณ เวลาที่สั่งซื้อไว้)</p>
+                {recMsg && <div className="notice">{recMsg}</div>}
+                <form className="admin-stack" onSubmit={async e => {
+                    e.preventDefault();
+                    if (busy) return;
+                    const finalCode = recBankChoice === 'CUSTOM' ? recCustomCode.trim().toUpperCase() : recBankChoice;
+                    if (!finalCode) return;
+                    if (!window.confirm(`ยืนยันเปลี่ยนบัญชีรับโอนจากลูกค้าเป็น ${recBankName} (${recAccNum})?`)) return;
+                    setBusy(true);
+                    setRecMsg('');
+                    try {
+                        await mutate('admin.receivingBank.save', {
+                            bankCode: finalCode,
+                            bankName: recBankName,
+                            accountName: recAccName,
+                            accountNumber: recAccNum,
+                            note: recNote,
+                        });
+                        setRecMsg(`บันทึกบัญชีรับโอน (${recBankName} · ${recAccNum}) เรียบร้อยแล้ว`);
+                    } finally { setBusy(false); }
+                }}>
+                    <div className="admin-two-col">
+                        <Field label="เลือกธนาคาร">
+                            <select
+                                value={recBankChoice}
+                                onChange={e => {
+                                    const code = e.target.value;
+                                    setRecBankChoice(code);
+                                    const preset = THAI_BANK_OPTIONS.find(b => b.code === code);
+                                    if (preset) setRecBankName(preset.name);
+                                }}
+                            >
+                                {THAI_BANK_OPTIONS.map(opt => (
+                                    <option key={opt.code} value={opt.code}>{opt.name}</option>
+                                ))}
+                                <option value="CUSTOM">ธนาคารอื่น ๆ (ระบุเอง)</option>
+                            </select>
+                        </Field>
+                        {recBankChoice === 'CUSTOM' && (
+                            <Field label="รหัสย่อธนาคาร *">
+                                <input value={recCustomCode} onChange={e => setRecCustomCode(e.target.value)} maxLength={30} required placeholder="เช่น CLICX" />
+                            </Field>
+                        )}
+                        <Field label="ชื่อธนาคารที่แสดงให้ลูกค้าเห็น *">
+                            <input value={recBankName} onChange={e => setRecBankName(e.target.value)} maxLength={150} required />
+                        </Field>
+                        <Field label="ชื่อบัญชีผู้รับเงิน *">
+                            <input value={recAccName} onChange={e => setRecAccName(e.target.value)} maxLength={200} required />
+                        </Field>
+                        <Field label="เลขที่บัญชีรับโอน *">
+                            <input value={recAccNum} onChange={e => setRecAccNum(e.target.value)} maxLength={40} required placeholder="เช่น 025-3-33742-7" />
+                        </Field>
+                        <Field label="หมายเหตุเพิ่มเติมสำหรับผู้โอน (ถ้ามี)">
+                            <input value={recNote} onChange={e => setRecNote(e.target.value)} maxLength={500} placeholder="เช่น กรุณาโอนตามยอดรวมที่แสดง" />
+                        </Field>
+                    </div>
+                    <button className="admin-btn-primary" disabled={busy}>{busy ? 'กำลังบันทึก…' : 'บันทึกบัญชีรับโอนจากลูกค้า'}</button>
+                </form>
+            </section>
 
             <section className="admin-card admin-stack">
                 <h2><Icon name="users" size={18} /> ผู้ดูแลระบบและสิทธิ์ (Admin Users &amp; Permissions)</h2>

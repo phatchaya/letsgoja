@@ -62,6 +62,7 @@ export function getPayoutProvider(mode: PayoutProviderMode): PayoutProvider {
 
 export const THAI_BANK_OPTIONS = [
   { code: 'KBANK', name: 'ธนาคารกสิกรไทย (KBANK)' },
+  { code: 'CLICX', name: 'ธนาคารคลิกซ์ (CLICX Bank)' },
   { code: 'SCB', name: 'ธนาคารไทยพาณิชย์ (SCB)' },
   { code: 'BBL', name: 'ธนาคารกรุงเทพ (BBL)' },
   { code: 'KTB', name: 'ธนาคารกรุงไทย (KTB)' },

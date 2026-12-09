@@ -24,6 +24,7 @@ import {
 } from './payouts';
 
 const id=(prefix:string)=>prefix+'-'+randomUUID();
+const DEFAULT_RECEIVING_BANK={bankCode:'KBANK',bankName:'ธนาคารกสิกรไทย',accountName:'LetsGoJa',accountNumber:'025-3-33742-7',note:''};
 function fail(message:string,status=400):never{throw Object.assign(new Error(message),{status});}
 function str(value:any,label:string,max=4000,required=true){if(typeof value!=='string'||value.trim().length>max||(required&&!value.trim()))fail('กรุณาระบุ'+label);return value.trim();}
 function integer(value:any,label:string,min=0,max=100000000){if(!Number.isSafeInteger(value)||value<min||value>max)fail(label+'ไม่ถูกต้อง');return value as number;}
@@ -212,7 +213,7 @@ async function readSnapshot(client: PoolClient, user?: User | null): Promise<any
   const hotels = await client.query('select data from hotels order by id');
   const offers = await client.query(offerSelect+" where (o.status='approved' and s.status='approved' and o.private_cost is not null and o.expires >= (now() at time zone 'Asia/Bangkok')::date) or $1=true or s.owner_id=$2 order by o.created_at,o.id",[isAdmin,user?.id??'']);
   const stores = await client.query("select * from stores where status='approved' or $1=true or owner_id=$2 order by created_at,id",[isAdmin,user?.id??'']);
-  const settings = await client.query('select fee_bps,allow_seller_price_updates from settings where id=1');
+  const settings = await client.query('select fee_bps,allow_seller_price_updates,receiving_bank from settings where id=1');
   const rates = await client.query("select *,to_char(stay_date,'YYYY-MM-DD') stay_date,to_char(valid_until,'YYYY-MM-DD') valid_until from direct_rates order by checked_at desc");
   const orders = user ? await client.query(`select o.*,s.owner_id store_owner_id,b.name buyer_name,b.email buyer_email,b.phone buyer_phone,coalesce((select sum(l.quantity*l.unit_cost) from order_lots l where l.order_id=o.id),coalesce(f.private_cost,0)*o.quantity)::bigint cost_total,d.tracking,d.carrier,d.shipping_status,d.shipping_proof,d.proof_image_key,d.created_at sent_at,p.slip_key,(select count(*) from voucher_units u where u.order_id=o.id and u.status='delivered' and u.document_key is not null) file_count,(select count(*) from voucher_units u where u.order_id=o.id and u.status='delivered' and u.private_serial is not null) serial_count,(select coalesce(jsonb_agg(jsonb_build_object('id',sub.id,'slot',sub.rn,'expires',sub.lot_expires,'room',sub.lot_room,'hasFile',sub.has_file,'hasSerial',sub.has_serial,'buyerUsedAt',sub.buyer_used_at,'buyerUsedNote',sub.buyer_used_note) order by sub.rn),'[]') from (select u.id,row_number() over (order by u.id) as rn,l.terms->>'expires' as lot_expires,l.terms->>'room' as lot_room,(u.document_key is not null and u.reviewed_at is not null) as has_file,(u.private_serial is not null and u.reviewed_at is not null) as has_serial,u.buyer_used_at,u.buyer_used_note from voucher_units u left join order_lots l on l.order_id=o.id and l.offer_id=u.offer_id where u.order_id=o.id and u.status='delivered') sub) delivered_units,(select coalesce(jsonb_agg(u.secret order by u.id) filter(where u.secret is not null),'[]') from voucher_units u where u.order_id=o.id) codes,(select coalesce(jsonb_agg(jsonb_build_object('offerId',l.offer_id,'quantity',l.quantity,'expires',l.terms->>'expires','terms',l.terms->>'terms','room',l.terms->>'room') order by l.offer_id),'[]') from order_lots l where l.order_id=o.id) lots from orders o join stores s on s.id=o.store_id left join users b on b.id=o.buyer_id left join offers f on f.id=o.offer_id left join bank_transfer_proofs p on p.order_id=o.id left join lateral(select * from deliveries where order_id=o.id order by created_at desc limit 1)d on true where $1=true or o.buyer_id=$2 or s.owner_id=$2 order by o.created_at desc`,[isAdmin,user.id]) : {rows: []};
   const cases = user ? await client.query('select c.* from cases c join orders o on o.id=c.order_id join stores s on s.id=o.store_id where $1=true or c.buyer_id=$2 or s.owner_id=$2 order by c.created_at desc',[isAdmin,user.id]) : {rows: []};
@@ -258,7 +259,7 @@ async function readSnapshot(client: PoolClient, user?: User | null): Promise<any
       requiresRealPayment: false,
       ...(isAdmin||ownStore?{reason:o.reason,source:row.data.source}:{}),comparison:{directTotal:comp.rate?.price??null,voucherTotal:comp.total,savings:comp.eligible?comp.difference:null,savingsPercent:comp.savings?.percent??null,stayDate:comp.rate?.stayDate,...(isAdmin||ownStore?{source:comp.rate?.source}:{}),checkedAt:comp.rate?.checkedAt,validUntil:comp.rate?.validUntil,reason:comp.reason}};
   });
-  const result:any={hotels:hotels.rows.map(r=>r.data),offers:mappedOffers.filter((o:any)=>o.available>0||isAdmin||stores.rows.some(s=>s.id===o.storeId&&s.owner_id===user?.id)),stores:stores.rows.filter(r=>isAdmin||r.owner_id===user?.id).map(r=>storeMap(r,true)),orders:orders.rows.map(row=>orderMap(row,user)),cases:cases.rows.map(r=>({id:r.id,orderId:r.order_id,buyerId:r.buyer_id,reason:r.reason,status:r.status,resolution:r.resolution,adminReason:r.admin_reason,createdAt:r.created_at,resolvedAt:r.resolved_at})),notifications:notices.rows.map(r=>({id:r.id,orderId:r.order_id,kind:r.kind,message:r.message,createdAt:r.created_at})),favorites:favorites.rows.map(r=>r.hotel_id),settings:{feeBps:settings.rows[0]?.fee_bps??200,allowSellerPriceUpdates:settings.rows[0]?.allow_seller_price_updates??false}};
+  const result:any={hotels:hotels.rows.map(r=>r.data),offers:mappedOffers.filter((o:any)=>o.available>0||isAdmin||stores.rows.some(s=>s.id===o.storeId&&s.owner_id===user?.id)),stores:stores.rows.filter(r=>isAdmin||r.owner_id===user?.id).map(r=>storeMap(r,true)),orders:orders.rows.map(row=>orderMap(row,user)),cases:cases.rows.map(r=>({id:r.id,orderId:r.order_id,buyerId:r.buyer_id,reason:r.reason,status:r.status,resolution:r.resolution,adminReason:r.admin_reason,createdAt:r.created_at,resolvedAt:r.resolved_at})),notifications:notices.rows.map(r=>({id:r.id,orderId:r.order_id,kind:r.kind,message:r.message,createdAt:r.created_at})),favorites:favorites.rows.map(r=>r.hotel_id),settings:{feeBps:settings.rows[0]?.fee_bps??200,allowSellerPriceUpdates:settings.rows[0]?.allow_seller_price_updates??false,receivingBank:settings.rows[0]?.receiving_bank??DEFAULT_RECEIVING_BANK}};
   if(user){
     const balance=await client.query(`select coalesce(sum(case when l.kind='payout' then l.amount else 0 end),0)::bigint paid from ledger l join stores s on s.id=l.store_id where s.owner_id=$1`,[user.id]);
     result.balance={paid:Number(balance.rows[0].paid),pending:result.orders.filter((o:any)=>o.buyerId!==user.id&&['paid','sent','disputed'].includes(o.status)).reduce((sum:number,o:any)=>sum+o.net,0)};
@@ -356,7 +357,8 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
         sums.fee=Math.min(sums.fee,sums.total);
         sums.net=sums.total-sums.fee;
       }
-      const saved={...offerMap(primary),storeName:primary.store_name,cost:primary.private_cost,commissionType:commConfig.commissionType,commissionRate:sums.commissionRate, hasAllocatedDocuments:manual||units.rows.every(u=>u.document_key)};
+      const receivingBank=(await c.query('select receiving_bank from settings where id=1')).rows[0]?.receiving_bank??DEFAULT_RECEIVING_BANK;
+      const saved={...offerMap(primary),storeName:primary.store_name,cost:primary.private_cost,commissionType:commConfig.commissionType,commissionRate:sums.commissionRate,receivingBank, hasAllocatedDocuments:manual||units.rows.every(u=>u.document_key)};
       delete saved.reason;
       await c.query(`insert into orders(id,offer_id,buyer_id,store_id,status,quantity,unit_price,subtotal,shipping_fee,total,fee_bps,fee,net,snapshot,address,expires_at,payment_method,allocation_mode) values($1,$2,$3,$4,'reserved',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now()+interval '15 minutes',$15,$16)`,[orderId,primary.id,user.id,primary.store_id,quantity,primary.price,sums.subtotal,sums.shippingFee,sums.total,feeBps,sums.fee,sums.net,JSON.stringify(saved),address,paymentMethod,manual?'manual':'legacy']);
       if(manual)for(const item of allocations)await c.query('insert into order_lots(order_id,offer_id,quantity,unit_price,unit_cost,fee,terms) values($1,$2,$3,$4,$5,$6,$7)',[orderId,item.offer.id,item.quantity,item.offer.price,item.offer.private_cost,calculateCommission({price:item.offer.price,cost:item.offer.private_cost,quantity:item.quantity,shippingFee:0,commissionType:commConfig.commissionType,rateBps:commConfig.rateBps,fixedFeeSatang:commConfig.fixedFeeSatang}).fee,JSON.stringify(buyerOffer(offerMap(item.offer)))]);
@@ -729,6 +731,19 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
     }
     if(action==='settings.save'){
       admin(user);const feeBps=integer(input.feeBps,'อัตราค่าฝากขาย',0,5000);await c.query('update settings set fee_bps=$1,allow_seller_price_updates=coalesce($2,allow_seller_price_updates) where id=1',[feeBps,typeof input.allowSellerPriceUpdates==='boolean'?input.allowSellerPriceUpdates:null]);await audit(c,user,action,'settings','',{feeBps});return {feeBps};
+    }
+    if(action==='admin.receivingBank.save'){
+      admin(user);
+      const bankCode=str(input.bankCode,'รหัสธนาคาร',30);
+      const bankName=str(input.bankName,'ชื่อธนาคาร',150);
+      const accountName=str(input.accountName,'ชื่อบัญชีผู้รับเงิน',200);
+      const accountNumber=str(input.accountNumber,'เลขที่บัญชี',40);
+      const note=str(input.note??'','หมายเหตุการโอน',500,false);
+      const before=(await c.query('select receiving_bank from settings where id=1')).rows[0]?.receiving_bank??DEFAULT_RECEIVING_BANK;
+      const receivingBank={bankCode,bankName,accountName,accountNumber,note};
+      await c.query('update settings set receiving_bank=$1 where id=1',[JSON.stringify(receivingBank)]);
+      await audit(c,user,action,'settings-receiving-bank','', {before,after:receivingBank});
+      return {receivingBank};
     }
     if(action==='rate.save'){
       admin(user);const hotelId=str(input.hotelId,'โรงแรม',100),room=str(input.room,'รูมไทป์',200),price=integer(input.price,'ราคา',1),stayDate=iso(input.stayDate,'วันพัก'),validUntil=iso(input.validUntil,'วันสิ้นสุดเรต'),source=str(input.source,'แหล่งอ้างอิง',2000);

@@ -95,6 +95,13 @@ export type Store = {
     source: string;
     reason?: string;
 };
+export type ReceivingBank = {
+    bankCode: string;
+    bankName: string;
+    accountName: string;
+    accountNumber: string;
+    note?: string;
+};
 export type Order = {
     id: string;
     offerId: string;
@@ -122,6 +129,7 @@ export type Order = {
     receivedAt?: string;
     snapshot: Offer & {
         address?: string;
+        receivingBank?: ReceivingBank;
     };
     delivery?: {
         tracking?: string;
@@ -187,6 +195,7 @@ export type AppState = {
     settings: {
         feeBps: number;
         allowSellerPriceUpdates?: boolean;
+        receivingBank?: ReceivingBank;
     };
     admin?: {
         users: User[];
