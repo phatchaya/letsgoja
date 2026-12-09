@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AppState, Field, Head, AuthNeeded, safeReturn, Icon, Demo, date, money } from './ui';
 import { getWalletCounts } from '../lib/voucher-wallet';
+import { formatThaiAddress, parseThaiAddress } from '../lib/thai-address';
 type AccountProps = {
     state: AppState;
     refresh: () => Promise<void>;
@@ -90,6 +91,8 @@ export function Profile({ state, refresh, request }: AccountProps) {
         }
         setFocusTarget(null);
     }, [editing, focusTarget]);
+
+    const addressParts = useMemo(() => parseThaiAddress(me?.address), [me?.address]);
 
     if (!me) {
         return <div className="shell inner"><AuthNeeded path="/profile" /></div>;
@@ -436,12 +439,21 @@ export function Profile({ state, refresh, request }: AccountProps) {
                                                 setError('');
                                                 setMessage('');
                                                 const f = new FormData(e.currentTarget);
+                                                const address = formatThaiAddress({
+                                                    houseNo: String(f.get('addrHouseNo') || ''),
+                                                    soi: String(f.get('addrSoi') || ''),
+                                                    road: String(f.get('addrRoad') || ''),
+                                                    subdistrict: String(f.get('addrSubdistrict') || ''),
+                                                    district: String(f.get('addrDistrict') || ''),
+                                                    province: String(f.get('addrProvince') || ''),
+                                                    postalCode: String(f.get('addrPostalCode') || ''),
+                                                });
                                                 try {
                                                     await request('/api/auth', {
                                                         action: 'profile',
                                                         name: f.get('name'),
                                                         phone: f.get('phone'),
-                                                        address: f.get('address'),
+                                                        address,
                                                         avatar: f.get('avatar'),
                                                     });
                                                     await refresh();
@@ -463,9 +475,32 @@ export function Profile({ state, refresh, request }: AccountProps) {
                                             <Field label="เบอร์โทรศัพท์">
                                                 <input ref={phoneRef} name="phone" type="tel" autoComplete="tel" defaultValue={me.phone} maxLength={30} />
                                             </Field>
-                                            <Field label="ที่อยู่สำหรับรับบัตรกระดาษ">
-                                                <textarea name="address" defaultValue={me.address} rows={3} maxLength={500} autoComplete="street-address" />
-                                            </Field>
+                                            <fieldset key={me.address} className="bp-address-group">
+                                                <legend className="bp-address-legend">ที่อยู่สำหรับรับบัตรกระดาษ</legend>
+                                                <div className="bp-address-grid">
+                                                    <Field label="บ้านเลขที่ / อาคาร / หมู่บ้าน" className="bp-addr-full">
+                                                        <input name="addrHouseNo" defaultValue={addressParts.houseNo} maxLength={160} placeholder="เช่น 123/4 หมู่บ้านสุขใจ" autoComplete="address-line1" />
+                                                    </Field>
+                                                    <Field label="ซอย / หมู่ที่">
+                                                        <input name="addrSoi" defaultValue={addressParts.soi} maxLength={80} placeholder="เช่น สุขุมวิท 21 หรือ หมู่ 3" autoComplete="address-line2" />
+                                                    </Field>
+                                                    <Field label="ถนน">
+                                                        <input name="addrRoad" defaultValue={addressParts.road} maxLength={80} placeholder="เช่น อโศกมนตรี" />
+                                                    </Field>
+                                                    <Field label="แขวง / ตำบล">
+                                                        <input name="addrSubdistrict" defaultValue={addressParts.subdistrict} maxLength={80} placeholder="เช่น คลองเตยเหนือ" />
+                                                    </Field>
+                                                    <Field label="เขต / อำเภอ">
+                                                        <input name="addrDistrict" defaultValue={addressParts.district} maxLength={80} placeholder="เช่น วัฒนา" />
+                                                    </Field>
+                                                    <Field label="จังหวัด">
+                                                        <input name="addrProvince" defaultValue={addressParts.province} maxLength={80} placeholder="เช่น กรุงเทพมหานคร" autoComplete="address-level1" />
+                                                    </Field>
+                                                    <Field label="รหัสไปรษณีย์">
+                                                        <input name="addrPostalCode" defaultValue={addressParts.postalCode} inputMode="numeric" maxLength={5} pattern="[0-9]{5}" placeholder="เช่น 10110" autoComplete="postal-code" />
+                                                    </Field>
+                                                </div>
+                                            </fieldset>
                                             <div className="bp-form-actions">
                                                 <button type="submit" className="blue-button" disabled={busy}>
                                                     {busy ? 'กำลังบันทึก…' : 'บันทึกโปรไฟล์'}

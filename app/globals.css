@@ -1822,3 +1822,36 @@ html:has(dialog[data-stay-gallery]:modal) { overflow: hidden; }
   }
 }
 
+.bp-address-group {
+  border: 1px solid var(--lgj-line);
+  border-radius: 12px;
+  padding: 14px;
+  margin: 0;
+  background: var(--lgj-canvas);
+  min-width: 0;
+}
+
+.bp-address-legend {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--lgj-brand-navy);
+  padding: 0 6px;
+}
+
+.bp-address-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.bp-addr-full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 480px) {
+  .bp-address-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
