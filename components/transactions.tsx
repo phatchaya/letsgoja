@@ -56,6 +56,30 @@ function CarrierFields({carrierChoice,setCarrierChoice,customCarrier,setCustomCa
         </Field>:null}
     </>;
 }
+async function compressSlipImage(file: File): Promise<File> {
+    if (file.size <= 1.2 * 1024 * 1024) return file;
+    const type = file.type || (/\.(jpe?g)$/i.test(file.name) ? 'image/jpeg' : /\.png$/i.test(file.name) ? 'image/png' : /\.webp$/i.test(file.name) ? 'image/webp' : '');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) return file;
+    try {
+        const bitmap = await createImageBitmap(file);
+        const maxDim = 1600;
+        const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return file;
+        ctx.drawImage(bitmap, 0, 0, width, height);
+        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+        if (!blob || blob.size >= file.size) return file;
+        return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+    } catch {
+        return file;
+    }
+}
+
 function BankTransferBox({order,csrf,receivingBank}:{order:Order;csrf:string|null;receivingBank?:ReceivingBank}){
     const [file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[copied,setCopied]=useState(false);
     const bank = order.snapshot.receivingBank || receivingBank || DEFAULT_RECEIVING_BANK;
@@ -63,9 +87,12 @@ function BankTransferBox({order,csrf,receivingBank}:{order:Order;csrf:string|nul
         if(!file)return;
         setBusy(true);setError('');
         try{
-            const response=await fetch(`/api/orders/${encodeURIComponent(order.id)}/transfer-slip`,{method:'PUT',headers:{'Content-Type':file.type,'x-csrf-token':csrf||''},body:file});
-            const data=await response.json();
-            if(!response.ok)throw new Error(data.error||'แนบสลิปไม่สำเร็จ');
+            const ready = await compressSlipImage(file);
+            const contentType = ready.type || (/\.(jpe?g)$/i.test(ready.name) ? 'image/jpeg' : /\.png$/i.test(ready.name) ? 'image/png' : /\.webp$/i.test(ready.name) ? 'image/webp' : 'application/octet-stream');
+            const response=await fetch(`/api/orders/${encodeURIComponent(order.id)}/transfer-slip`,{method:'PUT',headers:{'Content-Type':contentType,'x-csrf-token':csrf||''},body:ready});
+            const isJson = response.headers.get('content-type')?.toLowerCase().includes('application/json');
+            const data = isJson ? await response.json().catch(()=>null) : null;
+            if(!response.ok)throw new Error(data?.error || `อัปโหลดสลิปไม่สำเร็จ (HTTP ${response.status}) กรุณาลองใหม่อีกครั้ง`);
             window.location.reload();
         }catch(cause){setError(cause instanceof Error?cause.message:'แนบสลิปไม่สำเร็จ');}
         finally{setBusy(false);}

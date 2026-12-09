@@ -26,13 +26,13 @@ const objectPath = (key: string) => bucket + '/' + key.split('/').map(encodeURIC
 const etag = (value: string | null) => (value ?? '').replace(/^"|"$/g,'');
 
 export async function storeVoucherDocument(driver: VoucherStorageDriver, key: string, bytes: Uint8Array<ArrayBuffer>, contentType: string) {
-  const expected = createHash('md5').update(bytes).digest('hex');
+  const expected = () => createHash('md5').update(bytes).digest('hex');
   if (driver === 'r2') {
     const storage = photoBucket();
     const stored = await storage.put(key, bytes.buffer, {
       httpMetadata: { contentType }, onlyIf: new Headers({ 'If-None-Match': '*' }),
     });
-    if (stored || (await storage.head(key))?.etag === expected) return;
+    if (stored || (await storage.head(key))?.etag === expected()) return;
   } else {
     const stored = await storageRequest(objectPath(key), {
       method:'POST', body:bytes, headers:{'content-type':contentType,'x-upsert':'false'},
@@ -45,7 +45,7 @@ export async function storeVoucherDocument(driver: VoucherStorageDriver, key: st
       }
     }
     const previous = await storageRequest('authenticated/' + objectPath(key), {method:'HEAD'});
-    if (previous.ok && etag(previous.headers.get('etag')) === expected) return;
+    if (previous.ok && etag(previous.headers.get('etag')) === expected()) return;
   }
   throw new AppError('ช่องนี้มีไฟล์อยู่แล้ว กรุณาเลือกชุดไฟล์ใหม่', 409);
 }
