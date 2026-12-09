@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Demo, Hotel, Icon, Order, date, money, typeText } from './ui';
 import {
+  getOrderUsageSummary,
   getOrderVoucherExpiry,
   getWalletCounts,
   getWalletDisplayStatus,
@@ -58,6 +59,7 @@ const TAB_META: Record<
     emptyTitle: 'ยังไม่มีประวัติคำสั่งซื้อที่ผ่านมา',
     emptyBody: 'รายการวอยเชอร์ที่หมดอายุ หมดเวลาชำระ ยกเลิก หรือคืนเงินจะแสดงที่นี่',
     statuses: [
+      { value: 'buyer_used', label: 'ใช้งานแล้ว' },
       { value: 'voucher_expired', label: 'วอยเชอร์หมดอายุ' },
       { value: 'expired', label: 'หมดเวลาชำระเงิน' },
       { value: 'cancelled', label: 'ยกเลิก' },
@@ -196,8 +198,9 @@ export function BuyerMyVouchers({ state }: { state: AppState }) {
     for (const order of myOrders) {
       if (getWalletTab(order) !== 'received') continue;
       const exp = getOrderVoucherExpiry(order);
-      if (exp.severity === 'critical') criticalVouchers += order.quantity;
-      else if (exp.severity === 'warning') warningVouchers += order.quantity;
+      const remaining = getOrderUsageSummary(order).remainingCount;
+      if (exp.severity === 'critical') criticalVouchers += remaining;
+      else if (exp.severity === 'warning') warningVouchers += remaining;
     }
     return { criticalVouchers, warningVouchers, total: criticalVouchers + warningVouchers };
   }, [myOrders]);
@@ -465,6 +468,7 @@ export function BuyerMyVouchers({ state }: { state: AppState }) {
               const hotel = hotelsById.get(order.snapshot.hotelId);
               const hotelName = hotel?.name || order.snapshot.hotelId;
               const statusInfo = getWalletDisplayStatus(order);
+              const usage = getOrderUsageSummary(order);
               const expiry = getOrderVoucherExpiry(order);
               const action = getActionSpec(order, activeTab);
               const isPaymentPending = order.status === 'reserved';
@@ -503,7 +507,10 @@ export function BuyerMyVouchers({ state }: { state: AppState }) {
                           <Icon name="users" size={14} /> {order.snapshot.guests} คน
                         </span>
                         <span className="vw-qty-pill">
-                          <Icon name="ticket" size={14} /> {order.quantity} ใบ
+                          <Icon name="ticket" size={14} />{' '}
+                          {usage.partiallyUsed
+                            ? `เหลือ ${usage.remainingCount} / ${usage.total} ใบ`
+                            : `${order.quantity} ใบ`}
                         </span>
                       </div>
 
@@ -539,7 +546,7 @@ export function BuyerMyVouchers({ state }: { state: AppState }) {
                             {activeTab === 'received' && expiry.daysRemaining !== null && expiry.severity === 'warning' ? (
                               <span className="vw-exp-badge warning">เหลือ {expiry.daysRemaining} วัน</span>
                             ) : null}
-                            {expiry.severity === 'expired' ? (
+                            {statusInfo.code !== 'buyer_used' && expiry.severity === 'expired' ? (
                               <span className="vw-exp-badge expired">หมดอายุแล้ว</span>
                             ) : null}
                           </span>

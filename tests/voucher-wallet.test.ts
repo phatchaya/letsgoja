@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   getBangkokTodayIso,
+  getOrderUsageSummary,
   getOrderVoucherExpiry,
   getWalletCounts,
   getWalletDisplayStatus,
@@ -127,12 +128,12 @@ test('getWalletTab and getWalletDisplayStatus classify all order statuses and de
   assert.equal(getWalletDisplayStatus(paymentExpired, fixedNow).code, 'expired');
   assert.equal(getWalletDisplayStatus(paymentExpired, fixedNow).label, 'หมดเวลาชำระเงิน');
 
-  assert.equal(getWalletTab({ status: 'paid' }, fixedNow), 'pending_delivery');
-  assert.equal(getWalletTab({ status: 'sent' }, fixedNow), 'pending_delivery');
-  assert.equal(getWalletTab({ status: 'reserved' }, fixedNow), 'pending_payment');
-  assert.equal(getWalletTab({ status: 'payment_review' }, fixedNow), 'pending_payment');
-  assert.equal(getWalletTab({ status: 'cancelled' }, fixedNow), 'history');
-  assert.equal(getWalletTab({ status: 'refunded' }, fixedNow), 'history');
+  assert.equal(getWalletTab({ status: 'paid', quantity: 1 }, fixedNow), 'pending_delivery');
+  assert.equal(getWalletTab({ status: 'sent', quantity: 1 }, fixedNow), 'pending_delivery');
+  assert.equal(getWalletTab({ status: 'reserved', quantity: 1 }, fixedNow), 'pending_payment');
+  assert.equal(getWalletTab({ status: 'payment_review', quantity: 1 }, fixedNow), 'pending_payment');
+  assert.equal(getWalletTab({ status: 'cancelled', quantity: 1 }, fixedNow), 'history');
+  assert.equal(getWalletTab({ status: 'refunded', quantity: 1 }, fixedNow), 'history');
 });
 
 test('getWalletCounts separates voucher quantity from order counts without double counting', () => {
@@ -172,4 +173,53 @@ test('sortWalletOrders puts earliest expiry first and unknown expiry last', () =
     sortWalletOrders(orders, 'created_desc', fixedNow).map((o) => o.id),
     ['no-exp', 'later', 'sooner'],
   );
+});
+
+test('buyer self-mark usage handles full use, partial use, undo and counts', () => {
+  const allUsed: WalletOrderLike = {
+    id: 'used-all',
+    status: 'received',
+    quantity: 2,
+    createdAt: '2026-12-01T00:00:00Z',
+    snapshot: { expires: '2027-02-01' },
+    delivery: {
+      units: [{ buyerUsedAt: '2026-12-05T10:00:00Z' }, { buyerUsedAt: '2026-12-06T10:00:00Z' }],
+    },
+  };
+  assert.equal(getOrderUsageSummary(allUsed).allUsed, true);
+  assert.equal(getOrderUsageSummary(allUsed).remainingCount, 0);
+  assert.equal(getWalletTab(allUsed, fixedNow), 'history');
+  assert.equal(getWalletDisplayStatus(allUsed, fixedNow).code, 'buyer_used');
+  assert.equal(getWalletDisplayStatus(allUsed, fixedNow).label, 'ใช้งานแล้ว');
+
+  const partialUsed: WalletOrderLike = {
+    id: 'used-partial',
+    status: 'received',
+    quantity: 3,
+    createdAt: '2026-12-02T00:00:00Z',
+    snapshot: { expires: '2027-02-01' },
+    delivery: {
+      units: [
+        { buyerUsedAt: '2026-12-05T10:00:00Z' },
+        { buyerUsedAt: null },
+        { buyerUsedAt: null },
+      ],
+    },
+  };
+  assert.equal(getOrderUsageSummary(partialUsed).partiallyUsed, true);
+  assert.equal(getOrderUsageSummary(partialUsed).remainingCount, 2);
+  assert.equal(getWalletTab(partialUsed, fixedNow), 'received');
+  assert.equal(getWalletDisplayStatus(partialUsed, fixedNow).label, 'ใช้แล้ว 1 / 3 ใบ');
+
+  const unmarkedUndo: WalletOrderLike = {
+    ...allUsed,
+    delivery: { units: [{ buyerUsedAt: null }, { buyerUsedAt: null }] },
+  };
+  assert.equal(getWalletTab(unmarkedUndo, fixedNow), 'received');
+  assert.equal(getWalletDisplayStatus(unmarkedUndo, fixedNow).label, 'ได้รับวอยเชอร์แล้ว');
+
+  const counts = getWalletCounts([allUsed, partialUsed], fixedNow);
+  assert.equal(counts.receivedOrders, 1);
+  assert.equal(counts.receivedVouchers, 2);
+  assert.equal(counts.historyOrders, 1);
 });

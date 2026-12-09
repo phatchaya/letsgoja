@@ -75,8 +75,9 @@ function ShipmentProofUpload({orderId,csrf}:{orderId:string;csrf:string|null}){
         <button className="secondary button" disabled={busy}>{busy?'กำลังอัปโหลด…':'บันทึกรูปหลักฐาน'}</button>{error&&<p className="error" role="alert">{error}</p>}</form>;
 }
 type BuyerSerialItem={slot:number;serial:string;expires?:string|null};
-function BuyerVoucherUnits({order,onPreview}:{order:Order;onPreview:(item:{src:string;title:string})=>void}){
+function BuyerVoucherUnits({order,onPreview,mutate}:{order:Order;onPreview:(item:{src:string;title:string})=>void;mutate?:Mutate}){
     const [serials,setSerials]=useState<BuyerSerialItem[]>([]),[serialsLoaded,setSerialsLoaded]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+    const [markingUnitId,setMarkingUnitId]=useState<string|null>(null),[noteText,setNoteText]=useState(''),[unitBusyId,setUnitBusyId]=useState<string|null>(null);
     const deliveryUnits=order.delivery?.units??[];
     const fileCount=order.delivery?.fileCount??0;
     const count=Math.max(deliveryUnits.length,fileCount,serials.length,order.delivery?.hasSerials?order.quantity:0);
@@ -94,6 +95,16 @@ function BuyerVoucherUnits({order,onPreview}:{order:Order;onPreview:(item:{src:s
         }catch(cause){setError(cause instanceof Error?cause.message:'เปิดรหัสวอยเชอร์ไม่สำเร็จ');}
         finally{setBusy(false);}
     }
+    async function toggleUsed(unitId:string,used:boolean,note=''){
+        if(!mutate)return;
+        setUnitBusyId(unitId);setError('');
+        try{
+            await mutate('order.markUnitUsed',{orderId:order.id,unitId,used,note});
+            setMarkingUnitId(null);setNoteText('');
+        }catch(cause){setError(cause instanceof Error?cause.message:'บันทึกสถานะใช้งานไม่สำเร็จ');}
+        finally{setUnitBusyId(null);}
+    }
+    const canSelfMark=order.status==='received'&&Boolean(mutate);
     return <section className="panel stack">
         <div className="vw-units-head">
             <h2>วอยเชอร์ของคุณ ({count} ใบ)</h2>
@@ -106,16 +117,34 @@ function BuyerVoucherUnits({order,onPreview}:{order:Order;onPreview:(item:{src:s
                 const serialItem=serialBySlot.get(slot);
                 const unitExpires=parseIsoDate(unit?.expires)??parseIsoDate(serialItem?.expires)??(!orderExpiry.hasMultipleExpiryDates?orderExpiry.earliestExpires:null);
                 const canOpenFile=unit?Boolean(unit.hasFile):slot<=fileCount;
-                return <div key={slot} className="vw-unit-card">
+                const isUsed=Boolean(unit?.buyerUsedAt);
+                const isEditing=Boolean(unit?.id&&markingUnitId===unit.id);
+                const isUnitBusy=Boolean(unit?.id&&unitBusyId===unit.id);
+                return <div key={slot} className={`vw-unit-card ${isUsed?'is-used':''}`}>
                     <div className="vw-unit-info">
-                        <strong>วอยเชอร์ใบที่ {slot} / {count}{order.lots&&order.lots.length>1&&unit?.room?` · ${unit.room}`:''}</strong>
+                        <div className="vw-unit-title-row">
+                            <strong>วอยเชอร์ใบที่ {slot} / {count}{order.lots&&order.lots.length>1&&unit?.room?` · ${unit.room}`:''}</strong>
+                            {isUsed?<span className="vw-unit-used-badge">ใช้งานแล้ว</span>:null}
+                        </div>
                         {unitExpires?<small className="muted">วันหมดอายุ {date(unitExpires)}</small>:orderExpiry.hasMultipleExpiryDates?<small className="muted">วันหมดอายุแยกตามล็อต</small>:null}
                         {serialItem?<p className="vw-unit-serial">Voucher No. <code>{serialItem.serial}</code></p>:order.delivery?.hasSerials&&serialsLoaded?<small className="muted">ไม่มีเลข No. ระบุในระบบ</small>:null}
+                        {isUsed&&unit?.buyerUsedAt?<small className="muted">บันทึกใช้งานเมื่อ {date(unit.buyerUsedAt)}{unit.buyerUsedNote?` · ${unit.buyerUsedNote}`:''}</small>:null}
                     </div>
-                    {canOpenFile?<button type="button" className="secondary button" onClick={()=>onPreview({src:`/api/orders/${encodeURIComponent(order.id)}/voucher-file/${slot}`,title:`ไฟล์ E-Voucher ใบที่ ${slot}`})}>เปิดไฟล์ใบที่ {slot}</button>:null}
+                    <div className="vw-unit-actions">
+                        {canOpenFile?<button type="button" className="secondary button" onClick={()=>onPreview({src:`/api/orders/${encodeURIComponent(order.id)}/voucher-file/${slot}`,title:`ไฟล์ E-Voucher ใบที่ ${slot}`})}>เปิดไฟล์ใบที่ {slot}</button>:null}
+                        {canSelfMark&&unit?.id?(isUsed?<button type="button" className="secondary button" disabled={isUnitBusy} onClick={()=>toggleUsed(unit.id!,false)}>{isUnitBusy?'กำลังบันทึก…':'ยกเลิกสถานะใช้แล้ว'}</button>:!isEditing?<button type="button" className="secondary button" disabled={isUnitBusy} onClick={()=>{setMarkingUnitId(unit.id!);setNoteText('');}}>ทำเครื่องหมายว่าใช้งานแล้ว</button>:null):null}
+                    </div>
+                    {isEditing&&unit?.id?<form className="vw-unit-note-form" onSubmit={e=>{e.preventDefault();void toggleUsed(unit.id!,true,noteText);}}>
+                        <input type="text" value={noteText} onChange={e=>setNoteText(e.target.value)} maxLength={200} placeholder="บันทึกช่วยจำ เช่น วันเข้าพัก / เลข Booking (ไม่บังคับ)"/>
+                        <div className="vw-unit-note-btns">
+                            <button type="submit" className="blue-button" disabled={isUnitBusy}>{isUnitBusy?'กำลังบันทึก…':'ยืนยันว่าใช้ใบนี้แล้ว'}</button>
+                            <button type="button" className="secondary button" disabled={isUnitBusy} onClick={()=>{setMarkingUnitId(null);setNoteText('');}}>ยกเลิก</button>
+                        </div>
+                    </form>:null}
                 </div>;
             })}
         </div>
+        {canSelfMark?<p className="muted">การทำเครื่องหมาย &quot;ใช้งานแล้ว&quot; เป็นบันทึกส่วนตัวเพื่อช่วยจำในบัญชีของคุณเท่านั้น (ไม่ใช่การยืนยันการเข้าพักจากโรงแรม) สามารถกดย้อนกลับได้</p>:null}
         {error&&<p className="error" role="alert">{error}</p>}
     </section>;
 }
@@ -192,7 +221,7 @@ finally {
         {o.delivery.proofImage&&<button type="button" className="secondary button" onClick={() => setPreview({ src: `/api/orders/${encodeURIComponent(o.id)}/shipment-proof`, title: 'หลักฐานจัดส่งพัสดุ' })}>ดูรูปหลักฐานจัดส่ง</button>}
         {seller&&o.status==='sent'&&!o.delivery.proofImage&&<ShipmentProofUpload orderId={o.id} csrf={state.csrf}/>}
         {seller&&o.status==='sent'&&<ShipmentUpdate order={o} mutate={mutate}/>}
-    </section>}{buyer && (Boolean(o.delivery?.fileCount) || o.delivery?.hasSerials) ? <BuyerVoucherUnits order={o} onPreview={setPreview}/> : null}{o.delivery?.codes?.length ? <div className="ticket-document"><div className="row"><b><Icon name="ticket"/> E-Voucher ส่วนตัว</b>{production?null:<Demo />}</div><h3>{state.hotels.find(h => h.id === offer.hotelId)?.name}</h3><p>{offer.room} · {offer.nights} คืน</p>{o.delivery.codes.map((code, i) => <div key={i} className="ticket-code"><small>บัตรใบที่ {i + 1}</small><code>{code}</code></div>)}<p className="mock-note">บัตรจำลองเพื่อทดสอบการส่งมอบ ไม่สามารถใช้เข้าพักจริง</p><a className="secondary button" download={isBuyerOnly ? 'voucher.txt' : `${o.id}.txt`} href={'data:text/plain;charset=utf-8,' + encodeURIComponent(`Let's Go Ja — วอยเชอร์จำลอง\n${isBuyerOnly ? '' : `ออเดอร์ ${o.id}\n`}${o.delivery.codes.join('\n')}\n${offer.terms}`)}>ดาวน์โหลดบัตรจำลอง</a></div> : null}{buyer && o.status === 'sent' && !['delivery_failed','returned'].includes(o.delivery?.shippingStatus??'') ? <form className="stack receive-form" onSubmit={async (e) => { e.preventDefault(); await act('order.receive'); }}><label className="check-field"><input type="checkbox" required/>ฉันได้รับและตรวจสอบวอยเชอร์ครบแล้ว</label><button className="blue-button" disabled={busy}>ยืนยันรับวอยเชอร์</button></form> : null}{(seller||state.me?.role==='admin')&&<section className="panel stack"><h3>ข้อมูลผู้รับและช่องทางจัดส่ง</h3>
+    </section>}{buyer && (Boolean(o.delivery?.fileCount) || o.delivery?.hasSerials || (o.delivery?.units?.length??0)>0) ? <BuyerVoucherUnits order={o} onPreview={setPreview} mutate={mutate}/> : null}{o.delivery?.codes?.length ? <div className="ticket-document"><div className="row"><b><Icon name="ticket"/> E-Voucher ส่วนตัว</b>{production?null:<Demo />}</div><h3>{state.hotels.find(h => h.id === offer.hotelId)?.name}</h3><p>{offer.room} · {offer.nights} คืน</p>{o.delivery.codes.map((code, i) => <div key={i} className="ticket-code"><small>บัตรใบที่ {i + 1}</small><code>{code}</code></div>)}<p className="mock-note">บัตรจำลองเพื่อทดสอบการส่งมอบ ไม่สามารถใช้เข้าพักจริง</p><a className="secondary button" download={isBuyerOnly ? 'voucher.txt' : `${o.id}.txt`} href={'data:text/plain;charset=utf-8,' + encodeURIComponent(`Let's Go Ja — วอยเชอร์จำลอง\n${isBuyerOnly ? '' : `ออเดอร์ ${o.id}\n`}${o.delivery.codes.join('\n')}\n${offer.terms}`)}>ดาวน์โหลดบัตรจำลอง</a></div> : null}{buyer && o.status === 'sent' && !['delivery_failed','returned'].includes(o.delivery?.shippingStatus??'') ? <form className="stack receive-form" onSubmit={async (e) => { e.preventDefault(); await act('order.receive'); }}><label className="check-field"><input type="checkbox" required/>ฉันได้รับและตรวจสอบวอยเชอร์ครบแล้ว</label><button className="blue-button" disabled={busy}>ยืนยันรับวอยเชอร์</button></form> : null}{(seller||state.me?.role==='admin')&&<section className="panel stack"><h3>ข้อมูลผู้รับและช่องทางจัดส่ง</h3>
         <p><b>ผู้รับ:</b> {o.buyerName || o.buyerId}</p>
         {offer.type==='paper' ? <>
             <p><b>ช่องทางจัดส่ง:</b> พัสดุ / จดหมาย (ต้องกรอกบริษัทขนส่งและเลขพัสดุ)</p>

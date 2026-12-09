@@ -877,8 +877,17 @@ html:has(dialog[data-stay-gallery]:modal) { overflow: hidden; }
 .vw-units-head h2{margin-bottom:0}
 .vw-units-list{display:flex;flex-direction:column;gap:10px}
 .vw-unit-card{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--lgj-line);border-radius:12px;background:#F8FAFC}
-.vw-unit-info{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vw-unit-card.is-used{background:#F1F5F9;border-color:#CBD5E1;opacity:.92}
+.vw-unit-info{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 200px}
 .vw-unit-info strong{font-size:14.5px;color:var(--lgj-brand-navy)}
+.vw-unit-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vw-unit-used-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:#E2E8F0;color:#475569}
+.vw-unit-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vw-unit-actions button{min-height:44px}
+.vw-unit-note-form{width:100%;display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--lgj-line)}
+.vw-unit-note-form input{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--lgj-control-border);background:#FFFFFF;font-size:14px;width:100%}
+.vw-unit-note-btns{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vw-unit-note-btns button{min-height:44px}
 .vw-unit-serial{font-size:13px;color:var(--lgj-brand-navy)}
 .vw-unit-serial code{font-weight:700;background:#FFFFFF;padding:2px 7px;border-radius:6px;border:1px solid var(--lgj-line)}
 .vw-lots-terms{display:flex;flex-direction:column;gap:12px}

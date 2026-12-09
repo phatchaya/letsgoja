@@ -21,7 +21,30 @@ export type WalletOrderLike = {
     room?: string;
   };
   lots?: OrderLotSummary[];
+  delivery?: {
+    units?: { buyerUsedAt?: string | null }[];
+  };
 };
+
+export type OrderUsageSummary = {
+  total: number;
+  usedCount: number;
+  remainingCount: number;
+  allUsed: boolean;
+  partiallyUsed: boolean;
+};
+
+export function getOrderUsageSummary(
+  order: Pick<WalletOrderLike, 'quantity' | 'delivery'>,
+): OrderUsageSummary {
+  const units = order.delivery?.units ?? [];
+  const total = units.length > 0 ? units.length : Number(order.quantity || 0);
+  const usedCount = units.filter((u) => Boolean(u.buyerUsedAt)).length;
+  const remainingCount = Math.max(0, total - usedCount);
+  const allUsed = total > 0 && usedCount >= total;
+  const partiallyUsed = usedCount > 0 && usedCount < total;
+  return { total, usedCount, remainingCount, allUsed, partiallyUsed };
+}
 
 export type VoucherExpiryInfo = {
   earliestExpires: string | null;
@@ -131,10 +154,11 @@ export function getOrderVoucherExpiry(
 }
 
 export function getWalletTab(
-  order: Pick<WalletOrderLike, 'status' | 'snapshot' | 'lots'>,
+  order: Pick<WalletOrderLike, 'status' | 'quantity' | 'snapshot' | 'lots' | 'delivery'>,
   now: Date = new Date(),
 ): WalletTab {
   if (order.status === 'received') {
+    if (getOrderUsageSummary(order).allUsed) return 'history';
     return getOrderVoucherExpiry(order, now).isExpired ? 'history' : 'received';
   }
   if (order.status === 'paid' || order.status === 'sent') {
@@ -149,12 +173,23 @@ export function getWalletTab(
 export type WalletStatusTone = 'success' | 'info' | 'warning' | 'danger' | 'neutral';
 
 export function getWalletDisplayStatus(
-  order: Pick<WalletOrderLike, 'status' | 'snapshot' | 'lots'>,
+  order: Pick<WalletOrderLike, 'status' | 'quantity' | 'snapshot' | 'lots' | 'delivery'>,
   now: Date = new Date(),
 ): { code: string; label: string; tone: WalletStatusTone } {
   if (order.status === 'received') {
+    const usage = getOrderUsageSummary(order);
+    if (usage.allUsed) {
+      return { code: 'buyer_used', label: 'ใช้งานแล้ว', tone: 'neutral' };
+    }
     if (getOrderVoucherExpiry(order, now).isExpired) {
       return { code: 'voucher_expired', label: 'วอยเชอร์หมดอายุ', tone: 'neutral' };
+    }
+    if (usage.partiallyUsed) {
+      return {
+        code: 'received',
+        label: `ใช้แล้ว ${usage.usedCount} / ${usage.total} ใบ`,
+        tone: 'success',
+      };
     }
     return { code: 'received', label: 'ได้รับวอยเชอร์แล้ว', tone: 'success' };
   }
@@ -181,7 +216,7 @@ export function getWalletDisplayStatus(
 }
 
 export function getWalletCounts(
-  orders: Pick<WalletOrderLike, 'status' | 'quantity' | 'snapshot' | 'lots'>[],
+  orders: Pick<WalletOrderLike, 'status' | 'quantity' | 'snapshot' | 'lots' | 'delivery'>[],
   now: Date = new Date(),
 ): {
   receivedVouchers: number;
@@ -200,7 +235,7 @@ export function getWalletCounts(
     const tab = getWalletTab(order, now);
     if (tab === 'received') {
       receivedOrders += 1;
-      receivedVouchers += Number(order.quantity || 0);
+      receivedVouchers += getOrderUsageSummary(order).remainingCount;
     } else if (tab === 'pending_delivery') {
       pendingDeliveryOrders += 1;
     } else if (tab === 'pending_payment') {

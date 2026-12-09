@@ -128,11 +128,14 @@ export type Order = {
         fileCount?: number;
         hasSerials?: boolean;
         units?: {
+            id?: string;
             slot: number;
             expires?: string | null;
             room?: string | null;
             hasFile?: boolean;
             hasSerial?: boolean;
+            buyerUsedAt?: string | null;
+            buyerUsedNote?: string;
         }[];
         sentAt?: string;
         shippingStatus?: string;
