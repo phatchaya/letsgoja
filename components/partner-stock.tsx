@@ -455,7 +455,7 @@ export function StockDrawer({
         ? (targetLot.type === 'paper' ? (targetLot.shippingFee || DEFAULT_PAPER_SHIPPING_FEE_SATANG) : 0)
         : (stockType === 'paper' ? DEFAULT_PAPER_SHIPPING_FEE_SATANG : 0);
       const result = await mutate('offer.save', {
-        offerId: targetLot?.id,
+        offerId: targetLot?.id ?? batch.offerId,
         hotelId: baseLot.hotelId,
         room: baseLot.room,
         type: stockType,
@@ -480,7 +480,7 @@ export function StockDrawer({
         shippingFee,
         shippingFeeType: 'per-order',
         dispatchDays: stockType === 'paper' ? (baseLot.dispatchDays || 2) : 0,
-        deliveryMode: baseLot.deliveryMode || 'manual',
+        deliveryMode: stockType === 'paper' ? 'manual' : (baseLot.deliveryMode || 'manual'),
         children: baseLot.children || 'สอบถามโรงแรม',
         bookingNotice: baseLot.bookingNotice || 'สอบถามโรงแรม',
         transfer: baseLot.transfer || 'ตามเงื่อนไขโรงแรม',
@@ -493,6 +493,7 @@ export function StockDrawer({
         extraBedCharge: baseLot.extraBedCharge ?? 0,
         childSurcharge: baseLot.childSurcharge ?? 0,
         reviewPhotos: baseLot.reviewPhotos ?? [],
+        photoSourceOfferId: !targetLot ? baseLot.id : undefined,
         resaleConfirmed: true,
         publishOnApproval: baseLot.publishOnApproval !== false,
         voucherUploadToken: batch.token,
