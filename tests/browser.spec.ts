@@ -27,8 +27,15 @@ test('buyer and seller complete digital and paper delivery in separate sessions;
         if (offer.type === 'paper')
             await buyer.goto('/checkout/' + offer.id);
         await buyer.getByLabel('จำนวนใบ', { exact: true }).fill('1');
-        if (offer.type === 'paper')
-            await buyer.getByLabel('ที่อยู่จัดส่งต้นฉบับกระดาษ').fill('99 ถนนทดสอบ แขวงตัวอย่าง เขตตัวอย่าง กรุงเทพฯ 10000');
+        if (offer.type === 'paper') {
+            await buyer.getByLabel('บ้านเลขที่ / อาคาร / หมู่บ้าน').fill('99');
+            await buyer.getByLabel('ถนน').fill('ทดสอบ');
+            await buyer.getByLabel('แขวง / ตำบล').fill('ตัวอย่าง');
+            await buyer.getByLabel('เขต / อำเภอ').fill('ตัวอย่าง');
+            await buyer.getByLabel('จังหวัด').fill('กรุงเทพฯ');
+            await buyer.getByLabel('รหัสไปรษณีย์').fill('10000');
+            await buyer.getByLabel('เบอร์โทรศัพท์ผู้รับ').fill('0812345678');
+        }
         await buyer.getByRole('checkbox').check();
         await buyer.getByRole('button', { name: 'สร้างคำสั่งซื้อและไปชำระจำลอง' }).click();
         await expect(buyer).toHaveURL(/\/orders\/LGJ-/);
@@ -42,7 +49,8 @@ test('buyer and seller complete digital and paper delivery in separate sessions;
         if (offer.type === 'digital')
             await seller.getByLabel(/รหัส E-Voucher จำลอง/).fill('DEMO-UI-' + orderId);
         else {
-            await seller.getByLabel('บริษัทขนส่ง', { exact: true }).fill('ขนส่งจำลอง');
+            await seller.getByLabel('บริษัทขนส่ง', { exact: true }).selectOption('__other__');
+            await seller.getByLabel('ระบุชื่อบริษัทขนส่ง', { exact: true }).fill('ขนส่งจำลอง');
             await seller.getByLabel('เลขติดตามพัสดุ', { exact: true }).fill('DEMO-TRACK-' + orderId);
         }
         await seller.getByRole('button', { name: offer.type === 'digital' ? 'ยืนยันจัดส่ง E-Voucher' : 'ยืนยันจัดส่งพัสดุ', exact: true }).click();

@@ -231,7 +231,7 @@ export function PartnerOrders({
                         {o.allocationMode === 'manual' ? (
                           <AdminVoucherDispatch order={o} csrf={state.csrf} />
                         ) : (
-                          <DeliveryForm order={o} mutate={mutate} />
+                          <DeliveryForm order={o} mutate={mutate} csrf={state.csrf} />
                         )}
                       </div>
                     )}

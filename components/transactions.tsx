@@ -9,7 +9,47 @@ import {postMarketplace} from './marketplace-api';
 import {batchPackageKey} from '../lib/batch-package';
 import {BuyerMyVouchers} from './buyer-vouchers';
 import {getOrderVoucherExpiry, parseIsoDate} from '../lib/voucher-wallet';
+import {formatThaiAddress, parseThaiAddress} from '../lib/thai-address';
+import {THAI_CARRIERS, OTHER_CARRIER_VALUE, getTrackingUrl} from '../lib/shipping';
 const bankAccount='025-3-33742-7';
+async function uploadProofFile(orderId:string,file:File,csrf:string|null){
+    if(file.size>20*1024*1024)throw new Error('รูปหลักฐานจัดส่งต้องไม่เกิน 20 MB');
+    const response=await fetch(`/api/orders/${encodeURIComponent(orderId)}/shipment-proof`,{method:'PUT',headers:{'Content-Type':file.type,'x-csrf-token':csrf||''},body:file});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||'อัปโหลดรูปหลักฐานจัดส่งไม่สำเร็จ');
+}
+function CarrierFields({carrierChoice,setCarrierChoice,customCarrier,setCustomCarrier,tracking,setTracking,proof,setProof,setProofFile,allowProofFile=true}:{
+    carrierChoice:string;setCarrierChoice:(v:string)=>void;
+    customCarrier:string;setCustomCarrier:(v:string)=>void;
+    tracking:string;setTracking:(v:string)=>void;
+    proof:string;setProof:(v:string)=>void;
+    setProofFile:(f:File|null)=>void;
+    allowProofFile?:boolean;
+}){
+    return <>
+        <div className="form-grid">
+            <Field label="บริษัทขนส่ง">
+                <select value={carrierChoice} onChange={e=>setCarrierChoice(e.target.value)} required>
+                    <option value="">เลือกบริษัทขนส่ง</option>
+                    {THAI_CARRIERS.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}
+                    <option value={OTHER_CARRIER_VALUE}>อื่นๆ (ระบุเอง)</option>
+                </select>
+            </Field>
+            {carrierChoice===OTHER_CARRIER_VALUE?<Field label="ระบุชื่อบริษัทขนส่ง">
+                <input value={customCarrier} onChange={e=>setCustomCarrier(e.target.value)} maxLength={80} required placeholder="เช่น Nim Express, ขนส่งเอกชน"/>
+            </Field>:null}
+            <Field label="เลขติดตามพัสดุ">
+                <input value={tracking} onChange={e=>setTracking(e.target.value)} maxLength={100} required placeholder="เช่น EF123456789TH"/>
+            </Field>
+        </div>
+        <Field label="หมายเหตุการจัดส่ง / เลขวอยเชอร์ที่แนบส่ง (ไม่บังคับ)">
+            <textarea value={proof} onChange={e=>setProof(e.target.value)} rows={2} maxLength={2000}/>
+        </Field>
+        {allowProofFile?<Field label="รูปใบเสร็จขนส่ง / หน้าซองพัสดุ (ไม่บังคับ, สูงสุด 20 MB)">
+            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setProofFile(e.target.files?.[0]??null)}/>
+        </Field>:null}
+    </>;
+}
 function BankTransferBox({order,csrf}:{order:Order;csrf:string|null}){
     const [file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[copied,setCopied]=useState(false);
     async function upload(){
@@ -67,8 +107,7 @@ function ShipmentProofUpload({orderId,csrf}:{orderId:string;csrf:string|null}){
         if(!(file instanceof File)||!file.size)return;
         if(file.size>20*1024*1024){setError('รูปหลักฐานจัดส่งต้องไม่เกิน 20 MB');return;}
         setBusy(true);setError('');
-        try{const response=await fetch(`/api/orders/${encodeURIComponent(orderId)}/shipment-proof`,{method:'PUT',headers:{'Content-Type':file.type,'x-csrf-token':csrf||''},body:file});
-            const result=await response.json();if(!response.ok)throw new Error(result.error||'อัปโหลดไม่สำเร็จ');window.location.reload();
+        try{await uploadProofFile(orderId,file,csrf);window.location.reload();
         }catch(cause){setError(cause instanceof Error?cause.message:'อัปโหลดไม่สำเร็จ');}
         finally{setBusy(false);}
     }}><Field label="รูปหลักฐานจัดส่ง (สูงสุด 20 MB)"><input name="proofFile" type="file" accept="image/jpeg,image/png,image/webp" required/></Field>
@@ -116,7 +155,7 @@ function BuyerVoucherUnits({order,onPreview,mutate}:{order:Order;onPreview:(item
                 const unit=unitBySlot.get(slot);
                 const serialItem=serialBySlot.get(slot);
                 const unitExpires=parseIsoDate(unit?.expires)??parseIsoDate(serialItem?.expires)??(!orderExpiry.hasMultipleExpiryDates?orderExpiry.earliestExpires:null);
-                const canOpenFile=unit?Boolean(unit.hasFile):slot<=fileCount;
+                const canOpenFile=order.snapshot.type==='digital'&&(unit?Boolean(unit.hasFile):slot<=fileCount);
                 const isUsed=Boolean(unit?.buyerUsedAt);
                 const isEditing=Boolean(unit?.id&&markingUnitId===unit.id);
                 const isUnitBusy=Boolean(unit?.id&&unitBusyId===unit.id);
@@ -152,15 +191,62 @@ export function Checkout({ state, offer: o, mutate }: {
     state: AppState;
     offer: Offer;
     mutate: Mutate;
-}) { const router = useRouter(); const [quantity, setQuantity] = useState(1), [busy, setBusy] = useState(false); const packageStock=o.type==='digital'?state.offers.filter(candidate=>candidate.available>0&&batchPackageKey(candidate)===batchPackageKey(o)).reduce((sum,candidate)=>sum+candidate.available,0):o.available; if (!state.me)
-    return <div className="shell inner"><AuthNeeded path={'/checkout/' + o.id}/></div>; const h = state.hotels.find(h => h.id === o.hotelId); const shipping = o.shippingFee * (o.shippingFeeType==='per-item'?quantity:1); const bankTransfer = state.config?.appEnv === 'production'; return <div className="shell inner"><div className="crumb"><Link href={'/offers/' + o.id}>รายละเอียดวอยเชอร์</Link><Icon name="right" size={13}/>ยืนยันคำสั่งซื้อ</div><Head title="ตรวจสอบก่อนสั่งซื้อ" body={bankTransfer?"เลือกจำนวนวอยเชอร์และช่องทางโอนเงินเข้าบัญชี":"เลือกจำนวนและข้อมูลรับวอยเชอร์ จากนั้นชำระเงินจำลอง"}>{bankTransfer?null:<Demo />}</Head><form className="split-grid" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); try {
-    const order = await mutate('checkout', { offerId: o.id, quantity, address: f.get('address') || state.me?.email });
+}) { const router = useRouter(); const [quantity, setQuantity] = useState(1), [busy, setBusy] = useState(false); const packageStock=(o.type==='digital'||o.isRealVoucher)?state.offers.filter(candidate=>candidate.available>0&&batchPackageKey(candidate)===batchPackageKey(o)).reduce((sum,candidate)=>sum+candidate.available,0):o.available; if (!state.me)
+    return <div className="shell inner"><AuthNeeded path={'/checkout/' + o.id}/></div>; const h = state.hotels.find(h => h.id === o.hotelId); const shipping = o.shippingFee * (o.shippingFeeType==='per-item'?quantity:1); const bankTransfer = state.config?.appEnv === 'production'; const addressParts = parseThaiAddress(state.me.address); return <div className="shell inner"><div className="crumb"><Link href={'/offers/' + o.id}>รายละเอียดวอยเชอร์</Link><Icon name="right" size={13}/>ยืนยันคำสั่งซื้อ</div><Head title="ตรวจสอบก่อนสั่งซื้อ" body={bankTransfer?"เลือกจำนวนวอยเชอร์และช่องทางโอนเงินเข้าบัญชี":"เลือกจำนวนและข้อมูลรับวอยเชอร์ จากนั้นชำระเงินจำลอง"}>{bankTransfer?null:<Demo />}</Head><form className="split-grid" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); try {
+    let address = state.me?.email || '';
+    if (o.type === 'paper') {
+        const formatted = formatThaiAddress({
+            houseNo: String(f.get('addrHouseNo') || ''),
+            soi: String(f.get('addrSoi') || ''),
+            road: String(f.get('addrRoad') || ''),
+            subdistrict: String(f.get('addrSubdistrict') || ''),
+            district: String(f.get('addrDistrict') || ''),
+            province: String(f.get('addrProvince') || ''),
+            postalCode: String(f.get('addrPostalCode') || ''),
+        });
+        const recipientPhone = String(f.get('recipientPhone') || '').trim();
+        address = recipientPhone && recipientPhone !== (state.me?.phone || '').trim()
+            ? `${formatted} (โทร. ${recipientPhone})`.trim()
+            : formatted;
+    }
+    const order = await mutate('checkout', { offerId: o.id, quantity, address });
     if (order?.id || order?.orderId)
         router.push('/orders/' + (order.id || order.orderId));
 }
 finally {
     setBusy(false);
-} }}><div className="stack"><section className="panel"><h2>วอยเชอร์ที่เลือก</h2><Product offer={o} hotel={h}/><hr /><div className="form-grid"><Field label="จำนวนใบ"><input type="number" min={1} max={packageStock} value={quantity} onChange={e => setQuantity(Number(e.target.value))} required/></Field><Field label="ผู้รับ"><input readOnly value={state.me.name}/></Field></div>{o.type === 'paper' ? <Field label="ที่อยู่จัดส่งต้นฉบับกระดาษ"><textarea name="address" rows={3} defaultValue={state.me.address} autoComplete="street-address" maxLength={500} required/></Field> : <p className="notice">E-Voucher จะแสดงในออเดอร์ส่วนตัวของคุณหลังร้านจัดส่ง ไม่ส่งรหัสบัตรผ่านหน้าสาธารณะ</p>}</section><section className="panel"><h2>เงื่อนไขที่ควรทราบ</h2><p className="voucher-terms">{o.terms}</p><div className="info-list"><VoucherDetailsRows offer={o}/></div><p className="muted">{o.nights} คืน · {o.guests} คน</p><label className="check-field"><input type="checkbox" required/>ฉันอ่านเงื่อนไขแล้ว และทราบว่าต้องติดต่อโรงแรมเพื่อจองวันเข้าพักตามห้องว่าง</label></section></div><aside className="panel"><h2>สรุปคำสั่งซื้อ</h2>{bankTransfer&&<div className="bank-choice"><h3>เลือกช่องทางการชำระเงิน</h3><label className="check-field"><input type="radio" name="paymentMethod" value="bank_transfer" defaultChecked required/>โอนเงินเข้าบัญชี · ธนาคารกสิกรไทย</label></div>}<Amount label={`วอยเชอร์ ${quantity || 0} ใบ`} value={money(o.price * (quantity || 0))}/><Amount label="ค่าจัดส่ง" value={money(shipping)}/><Amount label={bankTransfer?"ยอดโอนเข้าบัญชี":"ยอดชำระจำลอง"} value={money(o.price * (quantity || 0) + shipping)} total/><p className="notice"><Icon name="shield"/> กันสต็อกชั่วคราวระหว่างชำระเงิน แอดมินจะตรวจยอดโอนก่อนยืนยันคำสั่งซื้อ</p><button className="blue-button full" disabled={busy || o.available < 1}>{busy ? 'กำลังสร้างออเดอร์…' : bankTransfer?'สร้างคำสั่งซื้อและดูบัญชีโอนเงิน':state.config?.paymentsMode==='opn_test'?'สร้างคำสั่งซื้อและรับ QR ทดสอบ':'สร้างคำสั่งซื้อและไปชำระจำลอง'}</button>{bankTransfer?<p className="muted">หลังโอนโปรดแนบสลิป แอดมินจะตรวจยอดเงินเข้าก่อนยืนยัน</p>:<p className="mock-note">ไม่มีการตัดเงินจริง รอบนี้ใช้เงินและบัตรจำลอง</p>}</aside></form></div>; }
+} }}><div className="stack"><section className="panel"><h2>วอยเชอร์ที่เลือก</h2><Product offer={o} hotel={h}/><hr /><div className="form-grid"><Field label="จำนวนใบ"><input type="number" min={1} max={packageStock} value={quantity} onChange={e => setQuantity(Number(e.target.value))} required/></Field><Field label="ผู้รับ"><input readOnly value={state.me.name}/></Field></div>{o.type === 'paper' ? <>
+    <fieldset className="bp-address-group">
+        <legend className="bp-address-legend">ที่อยู่จัดส่งต้นฉบับกระดาษ</legend>
+        <div className="bp-address-grid">
+            <Field label="บ้านเลขที่ / อาคาร / หมู่บ้าน" className="bp-addr-full">
+                <input name="addrHouseNo" defaultValue={addressParts.houseNo} maxLength={160} placeholder="เช่น 123/4 หมู่บ้านสุขใจ" autoComplete="address-line1" required/>
+            </Field>
+            <Field label="ซอย / หมู่ที่">
+                <input name="addrSoi" defaultValue={addressParts.soi} maxLength={80} placeholder="เช่น สุขุมวิท 21 หรือ หมู่ 3" autoComplete="address-line2"/>
+            </Field>
+            <Field label="ถนน">
+                <input name="addrRoad" defaultValue={addressParts.road} maxLength={80} placeholder="เช่น อโศกมนตรี"/>
+            </Field>
+            <Field label="แขวง / ตำบล">
+                <input name="addrSubdistrict" defaultValue={addressParts.subdistrict} maxLength={80} placeholder="เช่น คลองเตยเหนือ"/>
+            </Field>
+            <Field label="เขต / อำเภอ">
+                <input name="addrDistrict" defaultValue={addressParts.district} maxLength={80} placeholder="เช่น วัฒนา"/>
+            </Field>
+            <Field label="จังหวัด">
+                <input name="addrProvince" defaultValue={addressParts.province} maxLength={80} placeholder="เช่น กรุงเทพมหานคร" autoComplete="address-level1" required/>
+            </Field>
+            <Field label="รหัสไปรษณีย์">
+                <input name="addrPostalCode" defaultValue={addressParts.postalCode} inputMode="numeric" maxLength={5} pattern="[0-9]{5}" placeholder="เช่น 10110" autoComplete="postal-code" required/>
+            </Field>
+            <Field label="เบอร์โทรศัพท์ผู้รับ" className="bp-addr-full">
+                <input name="recipientPhone" type="tel" defaultValue={state.me.phone} maxLength={30} placeholder="เช่น 0812345678" autoComplete="tel" required/>
+            </Field>
+        </div>
+    </fieldset>
+    {o.dispatchDays && o.dispatchDays > 0 ? <p className="notice">ร้านเตรียมจัดส่งภายใน {o.dispatchDays} วันทำการหลังแอดมินยืนยันยอด</p> : null}
+</> : <p className="notice">E-Voucher จะแสดงในออเดอร์ส่วนตัวของคุณหลังร้านจัดส่ง ไม่ส่งรหัสบัตรผ่านหน้าสาธารณะ</p>}</section><section className="panel"><h2>เงื่อนไขที่ควรทราบ</h2><p className="voucher-terms">{o.terms}</p><div className="info-list"><VoucherDetailsRows offer={o}/></div><p className="muted">{o.nights} คืน · {o.guests} คน</p><label className="check-field"><input type="checkbox" required/>ฉันอ่านเงื่อนไขแล้ว และทราบว่าต้องติดต่อโรงแรมเพื่อจองวันเข้าพักตามห้องว่าง</label></section></div><aside className="panel"><h2>สรุปคำสั่งซื้อ</h2>{bankTransfer&&<div className="bank-choice"><h3>เลือกช่องทางการชำระเงิน</h3><label className="check-field"><input type="radio" name="paymentMethod" value="bank_transfer" defaultChecked required/>โอนเงินเข้าบัญชี · ธนาคารกสิกรไทย</label></div>}<Amount label={`วอยเชอร์ ${quantity || 0} ใบ`} value={money(o.price * (quantity || 0))}/><Amount label="ค่าจัดส่ง" value={money(shipping)}/><Amount label={bankTransfer?"ยอดโอนเข้าบัญชี":"ยอดชำระจำลอง"} value={money(o.price * (quantity || 0) + shipping)} total/><p className="notice"><Icon name="shield"/> กันสต็อกชั่วคราวระหว่างชำระเงิน แอดมินจะตรวจยอดโอนก่อนยืนยันคำสั่งซื้อ</p><button className="blue-button full" disabled={busy || o.available < 1}>{busy ? 'กำลังสร้างออเดอร์…' : bankTransfer?'สร้างคำสั่งซื้อและดูบัญชีโอนเงิน':state.config?.paymentsMode==='opn_test'?'สร้างคำสั่งซื้อและรับ QR ทดสอบ':'สร้างคำสั่งซื้อและไปชำระจำลอง'}</button>{bankTransfer?<p className="muted">หลังโอนโปรดแนบสลิป แอดมินจะตรวจยอดเงินเข้าก่อนยืนยัน</p>:<p className="mock-note">ไม่มีการตัดเงินจริง รอบนี้ใช้เงินและบัตรจำลอง</p>}</aside></form></div>; }
 export function VoucherList({ state }: {
     state: AppState;
 }) { if (!state.me)
@@ -172,6 +258,9 @@ export function AdminVoucherDispatch({order,csrf}:{order:Order;csrf:string|null}
     const [lots,setLots]=useState<{offer_id:string;quantity:number}[]>([]);
     const [loaded,setLoaded]=useState(false),[filter,setFilter]=useState('');
     const [preview,setPreview]=useState<{src:string;title:string}|null>(null);
+    const [carrierChoice,setCarrierChoice]=useState(''),[customCarrier,setCustomCarrier]=useState('');
+    const [tracking,setTracking]=useState(''),[proof,setProof]=useState(''),[proofFile,setProofFile]=useState<File|null>(null);
+    const isPaper=order.snapshot.type==='paper';
     async function load(){setBusy(true);setError('');try{
         const response=await fetch(`/api/orders/${encodeURIComponent(order.id)}/eligible-vouchers`,{cache:'no-store'});
         if(!response.ok)throw new Error('โหลดเลขวอยเชอร์ไม่สำเร็จ');
@@ -179,15 +268,30 @@ export function AdminVoucherDispatch({order,csrf}:{order:Order;csrf:string|null}
     }catch(cause){setError(cause instanceof Error?cause.message:'โหลดเลขวอยเชอร์ไม่สำเร็จ');}finally{setBusy(false);}}
     const resend=assigned.length>0;
     const quantitiesMatch=selected.length===order.quantity&&lots.every(lot=>selected.filter(id=>items.find(item=>item.id===id)?.offerId===lot.offer_id).length===lot.quantity);
-    async function send(){if(!resend&&!quantitiesMatch)return;setBusy(true);setError('');try{
-        await postMarketplace('/api/actions',{action:'order.send',orderId:order.id,unitIds:resend?assigned.map(item=>item.id):selected},csrf);
-        window.location.reload();
-    }catch(cause){setError(cause instanceof Error?cause.message:'ส่งมอบไม่สำเร็จ');setBusy(false);}}
+    const carrierName=(carrierChoice===OTHER_CARRIER_VALUE?customCarrier:carrierChoice).trim();
+    const paperReady=!isPaper||(Boolean(carrierName)&&Boolean(tracking.trim()));
+    async function send(){
+        if((!resend&&!quantitiesMatch)||!paperReady)return;
+        setBusy(true);setError('');
+        try{
+            await postMarketplace('/api/actions',{
+                action:'order.send',
+                orderId:order.id,
+                unitIds:resend?assigned.map(item=>item.id):selected,
+                ...(isPaper?{carrier:carrierName,tracking:tracking.trim(),proof:proof.trim()}:{}),
+            },csrf);
+            if(isPaper&&proofFile){await uploadProofFile(order.id,proofFile,csrf);}
+            window.location.reload();
+        }catch(cause){setError(cause instanceof Error?cause.message:'ส่งมอบไม่สำเร็จ');setBusy(false);}
+    }
     const needle=filter.trim().toUpperCase();
     const shown=items.filter(item=>!needle||item.number.toUpperCase().includes(needle)||selected.includes(item.id));
-    return <div className="stack" style={{ marginTop: 20 }}><h3>เลือกเลข No. เพื่อส่งมอบ</h3>{!loaded?<button type="button" className="secondary button" disabled={busy} onClick={load}>ดูวอยเชอร์ที่พร้อมส่ง</button>:resend?<>
-        <p>ออเดอร์นี้เคยได้รับ No. {assigned.map(item=>item.number||item.id).join(', ')} ระบบจะส่งเลขเดิมซ้ำ ไม่จัดสรรใบใหม่</p>
-        <button type="button" className="blue-button" disabled={busy} onClick={send}>ส่งเลขเดิมให้ผู้ซื้ออีกครั้ง</button></>:<>
+    return <form className="stack" style={{ marginTop: 20 }} onSubmit={e=>{e.preventDefault();void send();}}>
+        <h3>{isPaper?'เลือกเลขบัตรที่แพ็กใส่ซองและกรอกข้อมูลจัดส่ง':'เลือกเลข No. เพื่อส่งมอบ'}</h3>
+        {!loaded?<button type="button" className="secondary button" disabled={busy} onClick={load}>{isPaper?'ดูเลขบัตรกระดาษในสต็อก':'ดูวอยเชอร์ที่พร้อมส่ง'}</button>:resend?<>
+        <p>ออเดอร์นี้เคยระบุ No. {assigned.map(item=>item.number||item.id).join(', ')} ระบบจะใช้เลขเดิมซ้ำ ไม่จัดสรรใบใหม่</p>
+        {isPaper?<CarrierFields carrierChoice={carrierChoice} setCarrierChoice={setCarrierChoice} customCarrier={customCarrier} setCustomCarrier={setCustomCarrier} tracking={tracking} setTracking={setTracking} proof={proof} setProof={setProof} setProofFile={setProofFile}/>:null}
+        <button type="submit" className="blue-button" disabled={busy||!paperReady}>{isPaper?'ส่งพัสดุและเลขเดิมซ้ำ':'ส่งเลขเดิมให้ผู้ซื้ออีกครั้ง'}</button></>:<>
         <p>เลือก {order.quantity} ใบ · เลือกแล้ว {selected.length} · พร้อมส่ง {items.length} ใบ</p>
         <Field label="ค้นหาเลข No."><input type="search" value={filter} onChange={e=>setFilter(e.target.value)} maxLength={200}/></Field>
         {shown.map(item=><label key={item.id} className="list-row"><input type="checkbox" checked={selected.includes(item.id)}
@@ -195,10 +299,11 @@ export function AdminVoucherDispatch({order,csrf}:{order:Order;csrf:string|null}
             onChange={e=>setSelected(current=>e.target.checked?[...current,item.id]:current.filter(id=>id!==item.id))}/>
             <span>No. <b>{item.number||'—'}</b> · ชุด {item.batch.slice(0,8).toUpperCase()} · {item.status==='available'?'พร้อมส่ง':item.status}</span> <button type="button" className="text-link" onClick={e=>{e.preventDefault();e.stopPropagation();setPreview({src:item.preview,title:`ไฟล์วอยเชอร์ No. ${item.number||item.id}`});}}>ดูไฟล์</button></label>)}
         {!items.length&&<p className="muted">ไม่มีวอยเชอร์ที่ตรวจแล้วพร้อมส่ง</p>}
-        <button type="button" className="blue-button" disabled={busy||!quantitiesMatch} onClick={send}>ยืนยันส่ง {order.quantity} ใบให้ผู้ซื้อออเดอร์นี้</button></>}
+        {isPaper&&items.length>0?<CarrierFields carrierChoice={carrierChoice} setCarrierChoice={setCarrierChoice} customCarrier={customCarrier} setCustomCarrier={setCustomCarrier} tracking={tracking} setTracking={setTracking} proof={proof} setProof={setProof} setProofFile={setProofFile}/>:null}
+        <button type="submit" className="blue-button" disabled={busy||!quantitiesMatch||!paperReady}>{isPaper?`ยืนยันส่งพัสดุ ${order.quantity} ใบ`:`ยืนยันส่ง ${order.quantity} ใบให้ผู้ซื้อออเดอร์นี้`}</button></>}
         {error&&<p className="error" role="alert">{error}</p>}
         {preview&&<FilePreviewModal src={preview.src} title={preview.title} onClose={()=>setPreview(null)}/>}
-    </div>;
+    </form>;
 }
 export function OrderCard({ order: o, state }: {
     order: Order;
@@ -216,11 +321,14 @@ finally {
 } } const isBuyerOnly = buyer && !seller && state.me?.role !== 'admin'; const realFlow = production || isBankTransfer(o.paymentMethod); const message: Record<string, string> = { reserved: realFlow?'รอโอนเงินและแนบสลิป':'รอชำระเงินจำลอง', payment_review:'แนบสลิปแล้ว · รอแอดมินตรวจยอด', paid: 'ชำระแล้ว · รอร้านส่งมอบ', sent: 'ร้านจัดส่งแล้ว · โปรดตรวจสอบวอยเชอร์', received: realFlow ? 'ยืนยันรับแล้ว · บันทึกยอดสุทธิเรียบร้อย' : 'ยืนยันรับแล้ว · จ่ายยอดสุทธิจำลองให้ร้านแล้ว', disputed: 'กำลังตรวจสอบปัญหา · ยังพักการจ่ายเงิน', refunded: realFlow ? 'คืนเงินแล้ว' : 'คืนเงินจำลองแล้ว', cancelled: 'คำสั่งซื้อนี้ถูกยกเลิก', expired: 'หมดเวลาชำระ · คืนจำนวนที่กันไว้แล้ว' }; return <div className="shell inner"><div className="crumb"><Link href={buyer ? '/me/vouchers' : seller ? '/merchant' : '/admin'}>{isBuyerOnly ? 'วอยเชอร์ของฉัน' : 'รายการคำสั่งซื้อ'}</Link><Icon name="right" size={13}/>{isBuyerOnly ? 'รายละเอียดวอยเชอร์' : o.id}</div><Head title={isBuyerOnly ? 'รายละเอียดวอยเชอร์' : 'รายละเอียดคำสั่งซื้อ'} body={isBuyerOnly ? `สั่งซื้อเมื่อ ${date(o.createdAt)}` : `#${o.id} · ${date(o.createdAt)}`}>{realFlow?null:<Demo />}</Head><div className={`statushero ${o.status === 'received' ? 'is-success' : ''}`}><Icon name={o.status === 'received' ? 'check' : 'shield'} size={30}/><div><h2>{message[o.status] || o.status}</h2><p>{o.status === 'received' ? 'ติดต่อโรงแรมเพื่อจองวันเข้าพักตามเงื่อนไขของวอยเชอร์' : realFlow?'แอดมินตรวจยอดจากบัญชีธนาคารก่อนยืนยันการชำระ':'เงินและบัตรทั้งหมดในหน้านี้เป็นข้อมูลจำลอง'}</p></div><Badge status={o.status}/></div><div className="split-grid"><div className="stack"><section className="panel"><h2>ติดตามการส่งมอบ</h2><ol className="timeline"><li className={o.paidAt ? 'done' : ''}><span>1</span><div><b>ชำระเงินเข้าระบบ</b><p>{o.paidAt ? (realFlow?`แอดมินตรวจยอดโอน ${money(o.total)} แล้ว`:`พักยอดจำลอง ${money(o.total)} แล้ว`) : o.status==='payment_review'?'ส่งสลิปแล้ว รอตรวจยอดเงินเข้าจริง':'ยังไม่ได้ชำระเงิน'}</p></div></li><li className={['sent', 'received'].includes(o.status) ? 'done' : ''}><span>2</span><div><b>ร้านส่ง{offer.type === 'paper' ? 'ต้นฉบับกระดาษ' : ' E-Voucher'}</b><p>{o.delivery?.tracking ? `${o.delivery.carrier} · ${o.delivery.tracking}` : (o.delivery?.fileCount || o.delivery?.codes?.length) ? 'เปิดบัตรส่วนตัวได้ด้านล่าง' : 'รอร้านจัดส่ง'}</p></div></li><li className={o.receivedAt ? 'done' : ''}><span>3</span><div><b>ผู้ซื้อยืนยันรับวอยเชอร์</b><p>{o.receivedAt ? `ยืนยันเมื่อ ${date(o.receivedAt)}` : 'ตรวจบัตรก่อนยืนยัน ระบบจึงจ่ายยอดสุทธิให้ร้าน'}</p></div></li></ol>{buyer && o.status === 'reserved' ? <div className="stack"><p className="notice">กรุณาชำระก่อน {new Date(o.expiresAt).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok' })} น. · {date(o.expiresAt)}</p>{realFlow?<BankTransferBox order={o} csrf={state.csrf}/>:!production&&o.paymentMethod==='opn_test'?<PromptPayTestBox order={o} csrf={state.csrf}/>:<><button className="blue-button" disabled={busy} onClick={() => act('order.pay')}>ชำระเงินจำลองสำเร็จ</button><div className="actions"><button className="secondary button" disabled={busy} onClick={() => act('order.fail')}>ทดสอบชำระล้มเหลว</button></div></>}<div className="actions"><button className="danger button" disabled={busy} onClick={() => act('order.cancel')}>ยกเลิกก่อนชำระ</button></div></div> : null}{(buyer||state.me?.role==='admin')&&isBankTransfer(o.paymentMethod)&&o.transferSlip&&<section className="panel stack"><h2>สลิปการโอนเงิน</h2><button type="button" className="secondary button" onClick={() => setPreview({ src: `/api/orders/${encodeURIComponent(o.id)}/transfer-slip`, title: 'สลิปการโอนเงิน' })}>ดูสลิปโอนเงิน</button><p className="muted">{o.paidAt?'แอดมินตรวจยอดเงินเข้าเรียบร้อยแล้ว':'รอแอดมินตรวจยอดเงินเข้าจริง'}</p></section>}{offer.type==='paper' && o.delivery?.shippingStatus && <section className="panel stack"><h2>การจัดส่งวอยเชอร์</h2>
         <p>{shippingStatusText[o.delivery.shippingStatus]??o.delivery.shippingStatus}</p>
         {o.delivery.carrier || o.delivery.tracking ? <p><strong>{[o.delivery.carrier, o.delivery.tracking].filter(Boolean).join(' · ')}</strong></p> : null}
+        {(()=>{const url=getTrackingUrl(o.delivery?.carrier,o.delivery?.tracking);return url?<div className="actions"><a className="secondary button" href={url} target="_blank" rel="noreferrer"><Icon name="externalLink" size={15}/> ติดตามพัสดุ</a></div>:null;})()}
+        {buyer&&o.status==='sent'&&o.delivery.shippingStatus==='delivered'?<p className="notice">ขนส่งแจ้งส่งพัสดุถึงปลายทางแล้ว กรุณาตรวจบัตรกระดาษตัวจริงก่อนกดยืนยันรับวอยเชอร์</p>:null}
         {o.delivery.sentAt && <p>วันที่จัดส่ง {date(o.delivery.sentAt)}</p>}
         {o.delivery.shippingProof && <p className="preserve">{o.delivery.shippingProof}</p>}
         {o.delivery.proofImage&&<button type="button" className="secondary button" onClick={() => setPreview({ src: `/api/orders/${encodeURIComponent(o.id)}/shipment-proof`, title: 'หลักฐานจัดส่งพัสดุ' })}>ดูรูปหลักฐานจัดส่ง</button>}
         {seller&&o.status==='sent'&&!o.delivery.proofImage&&<ShipmentProofUpload orderId={o.id} csrf={state.csrf}/>}
         {seller&&o.status==='sent'&&<ShipmentUpdate order={o} mutate={mutate}/>}
+        {seller&&o.status==='sent'&&['delivery_failed','returned'].includes(o.delivery.shippingStatus??'')?<ReshipForm order={o} mutate={mutate} csrf={state.csrf}/>:null}
     </section>}{buyer && (Boolean(o.delivery?.fileCount) || o.delivery?.hasSerials || (o.delivery?.units?.length??0)>0) ? <BuyerVoucherUnits order={o} onPreview={setPreview} mutate={mutate}/> : null}{o.delivery?.codes?.length ? <div className="ticket-document"><div className="row"><b><Icon name="ticket"/> E-Voucher ส่วนตัว</b>{production?null:<Demo />}</div><h3>{state.hotels.find(h => h.id === offer.hotelId)?.name}</h3><p>{offer.room} · {offer.nights} คืน</p>{o.delivery.codes.map((code, i) => <div key={i} className="ticket-code"><small>บัตรใบที่ {i + 1}</small><code>{code}</code></div>)}<p className="mock-note">บัตรจำลองเพื่อทดสอบการส่งมอบ ไม่สามารถใช้เข้าพักจริง</p><a className="secondary button" download={isBuyerOnly ? 'voucher.txt' : `${o.id}.txt`} href={'data:text/plain;charset=utf-8,' + encodeURIComponent(`Let's Go Ja — วอยเชอร์จำลอง\n${isBuyerOnly ? '' : `ออเดอร์ ${o.id}\n`}${o.delivery.codes.join('\n')}\n${offer.terms}`)}>ดาวน์โหลดบัตรจำลอง</a></div> : null}{buyer && o.status === 'sent' && !['delivery_failed','returned'].includes(o.delivery?.shippingStatus??'') ? <form className="stack receive-form" onSubmit={async (e) => { e.preventDefault(); await act('order.receive'); }}><label className="check-field"><input type="checkbox" required/>ฉันได้รับและตรวจสอบวอยเชอร์ครบแล้ว</label><button className="blue-button" disabled={busy}>ยืนยันรับวอยเชอร์</button></form> : null}{(seller||state.me?.role==='admin')&&<section className="panel stack"><h3>ข้อมูลผู้รับและช่องทางจัดส่ง</h3>
         <p><b>ผู้รับ:</b> {o.buyerName || o.buyerId}</p>
         {offer.type==='paper' ? <>
@@ -238,7 +346,7 @@ finally {
             <p><b>ช่องทางส่งมอบ:</b> ส่งเข้าบัญชี LetsGoJa ของผู้ซื้อโดยอัตโนมัติ (ผู้ขายไม่ต้องส่งอีเมลเอง)</p>
             {o.buyerEmailMasked ? <p className="muted">บัญชีผู้รับ: {o.buyerEmailMasked}</p> : null}
         </>}
-    </section>}{seller && o.status === 'paid' && o.allocationMode !== 'manual' ? <DeliveryForm order={o} mutate={mutate}/> : null}{seller && o.allocationMode === 'manual' && o.status === 'paid' ? <AdminVoucherDispatch order={o} csrf={state.csrf}/> : null}{!seller && state.me?.role === 'admin' && o.status === 'paid' ? <p className="notice">ขอบเขตการทำงานของแอดมิน: แอดมินตรวจสอบได้เท่านั้น ผู้ขายต้องเป็นผู้เลือกเลขวอยเชอร์และจัดส่งเอง</p> : null}{buyer && ['paid', 'sent'].includes(o.status) ? <><hr /><button className="text-link" onClick={() => setShowCase(!showCase)}>วอยเชอร์ไม่ถึงหรือมีปัญหา · ติดต่อแอดมิน</button>{showCase ? <form className="stack" onSubmit={async (e) => { e.preventDefault(); await act('case.open', { reason: new FormData(e.currentTarget).get('reason') }); setShowCase(false); }}><Field label="อธิบายปัญหาและสิ่งที่ต้องการให้ตรวจสอบ"><textarea name="reason" rows={3} minLength={5} maxLength={2000} required/></Field><button className="secondary button" disabled={busy}>เปิดเคสและพักการจ่ายเงิน</button></form> : null}</> : null}</section><section className="panel stack"><h2>เงื่อนไข ณ วันที่ซื้อ</h2>{o.lots && o.lots.length > 1 ? <div className="vw-lots-terms">{o.lots.map((lot, idx) => <div key={lot.offerId || idx} className="vw-lot-term-item"><strong>ชุดที่ {idx + 1} · {lot.quantity} ใบ{lot.room ? ` · ${lot.room}` : ''}</strong><p>{lot.terms || offer.terms}</p>{parseIsoDate(lot.expires) ? <p className="muted">ใช้ถึง {date(lot.expires || undefined)}</p> : null}</div>)}</div> : <><p>{offer.terms}</p><p className="muted">{parseIsoDate(o.lots?.[0]?.expires || offer.expires) ? `ใช้ถึง ${date(o.lots?.[0]?.expires || offer.expires)} · ` : ''}{offer.breakfast ? 'รวมอาหารเช้า' : 'ไม่รวมอาหารเช้า'} · {offer.weekend ? 'ใช้เสาร์ได้ตามเงื่อนไข' : 'งดคืนเสาร์'}</p></>}{offer.type === 'paper' ? <><h3>ที่อยู่จัดส่ง</h3><p className="preserve">{o.address || offer.address || 'ดูข้อมูลในรายการส่งมอบ'}</p></> : null}</section>{state.cases.filter(c => c.orderId === o.id).map(c => <section className="panel" key={c.id}><div className="row"><h3>เคส #{c.id}</h3><Badge status={c.status}/></div><p>{c.reason}</p>{c.resolution ? <p className="notice">{c.resolution === 'refund' ? 'อนุมัติคืนเงินจำลอง' : 'ให้ร้านส่งใหม่'} · {c.adminReason || c.resolutionReason}</p> : null}</section>)}</div><aside className="panel"><h2>สรุปวอยเชอร์</h2><Product offer={offer} hotel={state.hotels.find(h => h.id === offer.hotelId)} quantity={o.quantity}/><hr /><Amount label={`ราคาต่อใบ × ${o.quantity}`} value={money(o.unitPrice)}/><Amount label="ราคาวอยเชอร์รวม" value={money(o.subtotal)}/><Amount label="ค่าจัดส่ง" value={money(o.shippingFee)}/><Amount label={isBankTransfer(o.paymentMethod) ? "ยอดโอนเข้าบัญชี" : "ยอดชำระจำลอง"} value={money(o.total)} total/><Amount label="สถานะยอดเงิน" value={o.status === 'received' ? 'จ่ายให้ร้านแล้ว' : o.status === 'refunded' ? 'คืนผู้ซื้อแล้ว' : o.paidAt ? 'พักในระบบ' : 'ยังไม่ชำระ'}/>{seller || state.me?.role === 'admin' ? <><hr /><Amount label={`ค่าฝากขาย ${(o.feeBps || 0) / 100}% ของกำไร ณ ตอนซื้อ`} value={money(o.fee)}/><Amount label={isBankTransfer(o.paymentMethod)?"ยอดสุทธิที่บันทึก":"ยอดสุทธิจำลอง"} value={money(o.net)}/></> : null}</aside></div>{preview && <FilePreviewModal src={preview.src} title={preview.title} onClose={() => setPreview(null)} />}</div>; }
+    </section>}{seller&&o.status==='paid'&&offer.type==='paper'&&offer.dispatchDays?<p className="notice">กำหนดเตรียมจัดส่งที่ระบุไว้: ภายใน {offer.dispatchDays} วันทำการหลังยืนยันยอด</p>:null}{seller && o.status === 'paid' && o.allocationMode !== 'manual' ? <DeliveryForm order={o} mutate={mutate} csrf={state.csrf}/> : null}{seller && o.allocationMode === 'manual' && o.status === 'paid' ? <AdminVoucherDispatch order={o} csrf={state.csrf}/> : null}{!seller && state.me?.role === 'admin' && o.status === 'paid' ? <p className="notice">ขอบเขตการทำงานของแอดมิน: แอดมินตรวจสอบได้เท่านั้น ผู้ขายต้องเป็นผู้เลือกเลขวอยเชอร์และจัดส่งเอง</p> : null}{buyer && ['paid', 'sent'].includes(o.status) ? <><hr /><button className="text-link" onClick={() => setShowCase(!showCase)}>วอยเชอร์ไม่ถึงหรือมีปัญหา · ติดต่อแอดมิน</button>{showCase ? <form className="stack" onSubmit={async (e) => { e.preventDefault(); await act('case.open', { reason: new FormData(e.currentTarget).get('reason') }); setShowCase(false); }}><Field label="อธิบายปัญหาและสิ่งที่ต้องการให้ตรวจสอบ"><textarea name="reason" rows={3} minLength={5} maxLength={2000} required/></Field><button className="secondary button" disabled={busy}>เปิดเคสและพักการจ่ายเงิน</button></form> : null}</> : null}</section><section className="panel stack"><h2>เงื่อนไข ณ วันที่ซื้อ</h2>{o.lots && o.lots.length > 1 ? <div className="vw-lots-terms">{o.lots.map((lot, idx) => <div key={lot.offerId || idx} className="vw-lot-term-item"><strong>ชุดที่ {idx + 1} · {lot.quantity} ใบ{lot.room ? ` · ${lot.room}` : ''}</strong><p>{lot.terms || offer.terms}</p>{parseIsoDate(lot.expires) ? <p className="muted">ใช้ถึง {date(lot.expires || undefined)}</p> : null}</div>)}</div> : <><p>{offer.terms}</p><p className="muted">{parseIsoDate(o.lots?.[0]?.expires || offer.expires) ? `ใช้ถึง ${date(o.lots?.[0]?.expires || offer.expires)} · ` : ''}{offer.breakfast ? 'รวมอาหารเช้า' : 'ไม่รวมอาหารเช้า'} · {offer.weekend ? 'ใช้เสาร์ได้ตามเงื่อนไข' : 'งดคืนเสาร์'}</p></>}{offer.type === 'paper' ? <><h3>ที่อยู่จัดส่ง</h3><p className="preserve">{o.address || offer.address || 'ดูข้อมูลในรายการส่งมอบ'}</p></> : null}</section>{state.cases.filter(c => c.orderId === o.id).map(c => <section className="panel" key={c.id}><div className="row"><h3>เคส #{c.id}</h3><Badge status={c.status}/></div><p>{c.reason}</p>{c.resolution ? <p className="notice">{c.resolution === 'refund' ? 'อนุมัติคืนเงินจำลอง' : 'ให้ร้านส่งใหม่'} · {c.adminReason || c.resolutionReason}</p> : null}</section>)}</div><aside className="panel"><h2>สรุปวอยเชอร์</h2><Product offer={offer} hotel={state.hotels.find(h => h.id === offer.hotelId)} quantity={o.quantity}/><hr /><Amount label={`ราคาต่อใบ × ${o.quantity}`} value={money(o.unitPrice)}/><Amount label="ราคาวอยเชอร์รวม" value={money(o.subtotal)}/><Amount label="ค่าจัดส่ง" value={money(o.shippingFee)}/><Amount label={isBankTransfer(o.paymentMethod) ? "ยอดโอนเข้าบัญชี" : "ยอดชำระจำลอง"} value={money(o.total)} total/><Amount label="สถานะยอดเงิน" value={o.status === 'received' ? 'จ่ายให้ร้านแล้ว' : o.status === 'refunded' ? 'คืนผู้ซื้อแล้ว' : o.paidAt ? 'พักในระบบ' : 'ยังไม่ชำระ'}/>{seller || state.me?.role === 'admin' ? <><hr /><Amount label={`ค่าฝากขาย ${(o.feeBps || 0) / 100}% ของกำไร ณ ตอนซื้อ`} value={money(o.fee)}/><Amount label={isBankTransfer(o.paymentMethod)?"ยอดสุทธิที่บันทึก":"ยอดสุทธิจำลอง"} value={money(o.net)}/></> : null}</aside></div>{preview && <FilePreviewModal src={preview.src} title={preview.title} onClose={() => setPreview(null)} />}</div>; }
 const shippingStatusText:Record<string,string> = {
     pending_shipment:'รอจัดส่ง', shipped:'จัดส่งแล้ว', delivered:'ขนส่งส่งถึงแล้ว',
     delivery_failed:'จัดส่งไม่สำเร็จ', returned:'พัสดุตีกลับ', disputed:'กำลังตรวจสอบปัญหา',
@@ -259,15 +367,66 @@ function ShipmentUpdate({order,mutate}:{order:Order;mutate:Mutate}) {
         <button className="secondary button" disabled={busy}>บันทึกสถานะพัสดุ</button>
     </form>;
 }
-export function DeliveryForm({ order: o, mutate }: {
+function ReshipForm({order,mutate,csrf}:{order:Order;mutate:Mutate;csrf?:string|null}){
+    const [busy,setBusy]=useState(false),[error,setError]=useState('');
+    const [carrierChoice,setCarrierChoice]=useState(''),[customCarrier,setCustomCarrier]=useState('');
+    const [tracking,setTracking]=useState(''),[proof,setProof]=useState(''),[proofFile,setProofFile]=useState<File|null>(null);
+    const carrierName=(carrierChoice===OTHER_CARRIER_VALUE?customCarrier:carrierChoice).trim();
+    return <form className="stack reship-box" onSubmit={async e=>{
+        e.preventDefault();if(busy||!carrierName||!tracking.trim())return;
+        setBusy(true);setError('');
+        try{
+            const res=await mutate('order.shipment',{orderId:order.id,reship:true,carrier:carrierName,tracking:tracking.trim(),proof:proof.trim()});
+            if(res&&proofFile&&csrf){
+                await uploadProofFile(order.id,proofFile,csrf);
+                window.location.reload();
+            }
+        }catch(cause){setError(cause instanceof Error?cause.message:'ส่งพัสดุรอบใหม่ไม่สำเร็จ');}
+        finally{setBusy(false);}
+    }}>
+        <h3>ส่งพัสดุรอบใหม่</h3>
+        <CarrierFields carrierChoice={carrierChoice} setCarrierChoice={setCarrierChoice} customCarrier={customCarrier} setCustomCarrier={setCustomCarrier} tracking={tracking} setTracking={setTracking} proof={proof} setProof={setProof} setProofFile={setProofFile} allowProofFile={Boolean(csrf)}/>
+        {error&&<p className="error" role="alert">{error}</p>}
+        <button className="blue-button" disabled={busy||!carrierName||!tracking.trim()}>{busy?'กำลังบันทึก…':'ยืนยันส่งพัสดุรอบใหม่'}</button>
+    </form>;
+}
+export function DeliveryForm({ order: o, mutate, csrf }: {
     order: Order;
     mutate: Mutate;
-}) { const [busy, setBusy] = useState(false); return <form className="stack delivery-form" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); try {
-    await mutate('order.send', { orderId: o.id, carrier: f.get('carrier'), tracking: f.get('tracking'), proof: f.get('proof'), codes: String(f.get('codes') || '').split('\n').map(s => s.trim()).filter(Boolean) });
+    csrf?: string | null;
+}) {
+    const [busy, setBusy] = useState(false),[proofError,setProofError]=useState('');
+    const [carrierChoice,setCarrierChoice]=useState(''),[customCarrier,setCustomCarrier]=useState('');
+    const [tracking,setTracking]=useState(''),[proof,setProof]=useState(''),[proofFile,setProofFile]=useState<File|null>(null);
+    const carrierName=(carrierChoice===OTHER_CARRIER_VALUE?customCarrier:carrierChoice).trim();
+    return <form className="stack delivery-form" onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);setProofError('');
+        const f = new FormData(e.currentTarget);
+        try {
+            const payload = o.snapshot.type === 'paper'
+                ? { orderId: o.id, carrier: carrierName, tracking: tracking.trim(), proof: proof.trim() }
+                : { orderId: o.id, codes: String(f.get('codes') || '').split('\n').map(s => s.trim()).filter(Boolean) };
+            const res = await mutate('order.send', payload);
+            if (res && o.snapshot.type === 'paper' && proofFile && csrf) {
+                try {
+                    await uploadProofFile(o.id, proofFile, csrf);
+                    window.location.reload();
+                } catch (cause) {
+                    setProofError(cause instanceof Error ? cause.message : 'อัปโหลดรูปหลักฐานจัดส่งไม่สำเร็จ');
+                }
+            }
+        } finally {
+            setBusy(false);
+        }
+    }}>
+        <h3>ส่งมอบให้ผู้ซื้อ</h3>
+        {o.snapshot.type === 'paper' ? <CarrierFields carrierChoice={carrierChoice} setCarrierChoice={setCarrierChoice} customCarrier={customCarrier} setCustomCarrier={setCustomCarrier} tracking={tracking} setTracking={setTracking} proof={proof} setProof={setProof} setProofFile={setProofFile} allowProofFile={Boolean(csrf)}/> : o.snapshot.hasAllocatedDocuments ? <p>ระบบจะส่งไฟล์ที่ตรวจแล้วและจัดสรรให้คำสั่งซื้อนี้</p> : <Field label={`รหัส E-Voucher ${o.quantity} ใบ (หนึ่งรหัสต่อบรรทัด)`}><textarea name="codes" rows={Math.min(o.quantity + 1, 6)} required placeholder={Array.from({ length: o.quantity }, (_, i) => `VCH-${i + 1}`).join('\n')}/></Field>}
+        <p className="muted">ระบบตรวจสอบรหัสซ้ำและบันทึกประวัติการจัดส่งให้ผู้ซื้ออัตโนมัติ</p>
+        {proofError&&<p className="error" role="alert">{proofError}</p>}
+        <button className="blue-button" disabled={busy||(o.snapshot.type==='paper'&&(!carrierName||!tracking.trim()))}>ยืนยันจัดส่ง{o.snapshot.type === 'paper' ? 'พัสดุ' : ' E-Voucher'}</button>
+    </form>;
 }
-finally {
-    setBusy(false);
-} }}><h3>ส่งมอบให้ผู้ซื้อ</h3>{o.snapshot.type === 'paper' ? <div className="form-grid"><Field label="บริษัทขนส่ง"><input name="carrier" maxLength={80} required placeholder="ไปรษณีย์ไทย EMS, Flash Express, Kerry"/></Field><Field label="เลขติดตามพัสดุ"><input name="tracking" maxLength={100} required placeholder="EF123456789TH"/></Field><Field label="หมายเหตุ / เลขวอยเชอร์ที่แนบส่ง (ไม่บังคับ)"><textarea name="proof" rows={2} maxLength={2000}/></Field></div> : o.snapshot.hasAllocatedDocuments ? <p>ระบบจะส่งไฟล์ที่ตรวจแล้วและจัดสรรให้คำสั่งซื้อนี้</p> : <Field label={`รหัส E-Voucher ${o.quantity} ใบ (หนึ่งรหัสต่อบรรทัด)`}><textarea name="codes" rows={Math.min(o.quantity + 1, 6)} required placeholder={Array.from({ length: o.quantity }, (_, i) => `VCH-${i + 1}`).join('\n')}/></Field>}<p className="muted">ระบบตรวจสอบรหัสซ้ำและบันทึกประวัติการจัดส่งให้ผู้ซื้ออัตโนมัติ</p><button className="blue-button" disabled={busy}>ยืนยันจัดส่ง{o.snapshot.type === 'paper' ? 'พัสดุ' : ' E-Voucher'}</button></form>; }
 export function Support({ state, mutate }: {
     state: AppState;
     mutate: Mutate;

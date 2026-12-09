@@ -319,7 +319,7 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       const offer=matching[0];if(!offer)fail('ไม่พบประกาศที่เปิดขาย',404);if(offer.owner_id===user.id)fail('ไม่สามารถซื้อวอยเชอร์ร้านตนเอง',403);
       if(offer.private_cost==null)fail('ผู้ขายต้องระบุต้นทุนและผ่านการตรวจประกาศก่อนเปิดขาย',409);
       if(dateDay(offer.expires)<bangkokDay(new Date()))fail('วอยเชอร์หมดอายุแล้ว',409);
-      const manual=offer.type==='digital'&&Boolean(offer.data.voucherBatch);
+      const manual=Boolean(offer.data.voucherBatch);
       const allocations:{offer:any;quantity:number}[]=[];let remaining=quantity;
       for(const lot of (manual?matching:[selected])){
         const stock=(await c.query("select count(*)::int n from voucher_units where offer_id=$1 and status='available'",[lot.id])).rows[0].n;
@@ -365,9 +365,18 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
       }
       if(isShipment){
         if(o.snapshot.type!=='paper'||o.status!=='sent')fail('อัปเดตได้เฉพาะวอยเชอร์กระดาษที่จัดส่งแล้ว',409);
+        const delivery=(await c.query('select id,shipping_status from deliveries where order_id=$1 order by created_at desc,id desc limit 1',[orderId])).rows[0];
+        if(input.reship){
+          if(!delivery||!['delivery_failed','returned'].includes(delivery.shipping_status))fail('ส่งพัสดุรอบใหม่ได้เฉพาะกรณีจัดส่งไม่สำเร็จหรือพัสดุตีกลับ',409);
+          const carrier=str(input.carrier,'ขนส่ง',200),tracking=str(input.tracking,'เลขพัสดุ',200);
+          const proof=str(input.proof??'','หลักฐานจัดส่ง',2000,false);
+          await c.query('insert into deliveries(id,order_id,tracking,carrier,shipping_status,shipping_proof) values($1,$2,$3,$4,$5,$6)',[id('delivery'),orderId,tracking,carrier,'shipped',proof]);
+          await notify(c,o.buyer_id,orderId,'reship-'+id('n'),`ร้านจัดส่งพัสดุรอบใหม่แล้ว (${carrier} · ${tracking})`);
+          await audit(c,user,action,orderId,'',{reship:true,carrier,tracking});
+          return {orderId,status:'shipped'};
+        }
         if(!['shipped','delivered','delivery_failed','returned'].includes(input.status))fail('สถานะจัดส่งไม่ถูกต้อง');
         const proof=str(input.proof??'','หลักฐานจัดส่ง',2000,false);
-        const delivery=(await c.query('select id,shipping_status from deliveries where order_id=$1 order by created_at desc,id desc limit 1',[orderId])).rows[0];
         if(!delivery || (delivery.shipping_status==='returned'&&input.status!=='returned'))fail('พัสดุถูกส่งคืนแล้ว',409);
         await c.query('update deliveries set shipping_status=$2,shipping_proof=$3,shipping_updated_at=now() where id=$1',[delivery.id,input.status,proof]);
         await audit(c,user,action,orderId,'',{status:input.status});
@@ -377,17 +386,21 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
         if(['sent','received'].includes(o.status))return {orderId,status:o.status};
         if(o.status!=='paid')fail('ต้องชำระแล้วและไม่มีเคสค้างก่อนส่งมอบ',409);
         if(o.allocation_mode==='manual'){
-          if(o.owner_id!==user.id||o.snapshot.type!=='digital'||!o.paid_at)fail('เฉพาะเอเจนซี่เจ้าของรายการส่ง E-Voucher หลังยืนยันยอดได้',403);
+          if(o.owner_id!==user.id||!['digital','paper'].includes(o.snapshot.type)||!o.paid_at)fail('เฉพาะเอเจนซี่เจ้าของรายการส่งมอบหลังยืนยันยอดได้',403);
           if(dateDay(o.snapshot.expires)<bangkokDay(new Date()))fail('วอยเชอร์หมดอายุแล้ว ห้ามส่งมอบ',409);
+          const isPaper=o.snapshot.type==='paper';
+          const carrier=isPaper?str(input.carrier,'ขนส่ง',200):'';
+          const tracking=isPaper?str(input.tracking,'เลขพัสดุ',200):'';
+          const shippingProof=isPaper?str(input.proof??'','หลักฐานจัดส่ง',2000,false):'';
           // A resend after a case keeps the exact numbers already assigned to this order.
           const previous=await c.query("select id from voucher_units where order_id=$1 and status='delivered' order by id for update",[orderId]);
           if(previous.rowCount){
             if(previous.rowCount!==o.quantity)fail('จำนวนวอยเชอร์ที่ผูกกับออเดอร์ไม่ครบ กรุณาตรวจสอบ',409);
             const kept=previous.rows.map(r=>r.id);
-            await c.query('insert into deliveries(id,order_id) values($1,$2)',[id('delivery'),orderId]);
+            await c.query('insert into deliveries(id,order_id,tracking,carrier,shipping_status,shipping_proof) values($1,$2,$3,$4,$5,$6)',[id('delivery'),orderId,tracking,carrier,isPaper?'shipped':null,shippingProof]);
             await c.query("update orders set status='sent' where id=$1",[orderId]);
-            await notify(c,o.buyer_id,orderId,'sent-'+id('n'),'ส่ง E-Voucher ใหม่แล้ว กรุณาตรวจสอบในวอยเชอร์ของฉัน');
-            await audit(c,user,action,orderId,'resend',{voucherIds:kept,buyerId:o.buyer_id});
+            await notify(c,o.buyer_id,orderId,'sent-'+id('n'),isPaper?`จัดส่งพัสดุใหม่แล้ว (${carrier} · ${tracking})`:'ส่ง E-Voucher ใหม่แล้ว กรุณาตรวจสอบในวอยเชอร์ของฉัน');
+            await audit(c,user,action,orderId,'resend',{voucherIds:kept,buyerId:o.buyer_id,...(isPaper?{carrier,tracking}:{})});
             return {orderId,status:'sent'};
           }
           const selected=input.unitIds;
@@ -401,10 +414,10 @@ export async function mutate(action:string,input:any,user:User):Promise<any>{
           for(const lot of expected)if(items.rows.filter((item:any)=>item.offer_id===lot.offer_id).length!==lot.quantity)fail('จำนวนเลข No. ที่เลือกไม่ตรงกับสต็อกที่จองในแต่ละล็อต',409);
           const assigned=await c.query("update voucher_units set status='delivered',order_id=$2 where id=any($1::text[]) and status='available' returning id",[selected,orderId]);
           if(assigned.rowCount!==o.quantity)fail('ไม่สามารถจัดสรรวอยเชอร์ครบจำนวน',409);
-          await c.query('insert into deliveries(id,order_id) values($1,$2)',[id('delivery'),orderId]);
+          await c.query('insert into deliveries(id,order_id,tracking,carrier,shipping_status,shipping_proof) values($1,$2,$3,$4,$5,$6)',[id('delivery'),orderId,tracking,carrier,isPaper?'shipped':null,shippingProof]);
           await c.query("update orders set status='sent' where id=$1",[orderId]);
-          await notify(c,o.buyer_id,orderId,'sent','ส่ง E-Voucher แล้ว กรุณาตรวจสอบในวอยเชอร์ของฉัน');
-          await audit(c,user,action,orderId,'',{voucherIds:selected,buyerId:o.buyer_id});
+          await notify(c,o.buyer_id,orderId,'sent',isPaper?`จัดส่งพัสดุแล้ว (${carrier} · ${tracking})`:'ส่ง E-Voucher แล้ว กรุณาตรวจสอบในวอยเชอร์ของฉัน');
+          await audit(c,user,action,orderId,'',{voucherIds:selected,buyerId:o.buyer_id,...(isPaper?{carrier,tracking}:{})});
           return {orderId,status:'sent'};
         }
         let tracking='',carrier='';
