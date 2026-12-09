@@ -123,9 +123,9 @@ export function PartnerOrders({
                     <div key={o.id} className="partner-urgent-row">
                       {hotel?.img && <img src={hotel.img} alt="" />}
                       <div className="partner-urgent-info">
-                        <div><b>{shortOrderRef(o.id)}</b> <Badge status={o.status} /></div>
+                        <div><b title={o.id}>{shortOrderRef(o.id)}</b> <Badge status={o.status} /></div>
                         <p>{hotel?.thai || hotel?.name} — {o.snapshot.room}</p>
-                        <small>{o.buyerName ? `ผู้ซื้อ: ${o.buyerName} · ` : ''}จำนวน: {o.quantity} ใบ · #{o.id}</small>
+                        <small>{o.buyerName ? `ผู้ซื้อ: ${o.buyerName} · ` : ''}จำนวน: {o.quantity} ใบ</small>
                       </div>
                       <Link
                         href={'/orders/' + o.id}

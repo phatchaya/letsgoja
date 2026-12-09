@@ -98,6 +98,8 @@ export type Order = {
     offerId: string;
     buyerId: string;
     buyerName?: string;
+    buyerEmailMasked?: string;
+    buyerPhone?: string;
     storeId: string;
     costTotal?: number;
     status: string;
