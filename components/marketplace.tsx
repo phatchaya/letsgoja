@@ -7,6 +7,7 @@ import { BrandHome, BrandLoading, BrandMark } from './brand';
 import { Hotels, HotelDetail, OfferDetail } from './catalog';
 import { AuthForm, Profile, LineConnect } from './account';
 import { Checkout, VoucherList, OrderDetail, Support } from './transactions';
+import { VoucherListSkeleton } from './buyer-vouchers';
 import { Merchant } from './merchant';
 import { Admin } from './admin';
 import { loadMarketplace, postMarketplace } from './marketplace-api';
@@ -88,10 +89,14 @@ export default function Marketplace() {
     const common = state ? { state, mutate } : null;
     let content;
     if (!state) {
-        content = <div className="shell inner">{loading ? <BrandLoading /> : <div className="empty" role="status">
-            <BrandMark /><h3>ยังโหลดข้อมูลไม่ได้</h3><p>{loadError}</p>
-            <button className="blue-button" onClick={() => { setLoading(true); void refresh(); }}>ลองโหลดอีกครั้ง</button>
-        </div>}</div>;
+        if (loading && pathname === '/me/vouchers') {
+            content = <VoucherListSkeleton />;
+        } else {
+            content = <div className="shell inner">{loading ? <BrandLoading /> : <div className="empty" role="status">
+                <BrandMark /><h3>ยังโหลดข้อมูลไม่ได้</h3><p>{loadError}</p>
+                <button className="blue-button" onClick={() => { setLoading(true); void refresh(); }}>ลองโหลดอีกครั้ง</button>
+            </div>}</div>;
+        }
     }
     else {
         const parts = pathname.split('/').filter(Boolean);

@@ -760,3 +760,165 @@ html:has(dialog[data-stay-gallery]:modal) { overflow: hidden; }
 .seller-hotel-badge{background:#ECFDF5;color:#15803D;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;flex:none}
 /* Seller pricing form: compact inputs and a clearer summary. */
 .pricing-fields{display:grid;grid-template-columns:1fr;gap:14px}.pricing-sidebar .field input{font-size:22px!important;min-height:52px}.pricing-note{font-size:12px!important;line-height:1.6}.pricing-summary{display:flex;flex-direction:column;gap:4px}.pricing-summary .amount{padding:10px 0}.pricing-summary .amount.total{padding-top:14px;margin-top:5px}
+
+/* Buyer Digital Voucher Wallet (/me/vouchers & voucher units in /orders/[orderId]) */
+.vw-root{display:flex;flex-direction:column;gap:16px;padding-bottom:32px;min-width:0}
+.vw-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:4px}
+.vw-header-main{display:flex;align-items:center;gap:14px;min-width:0}
+.vw-wallet-badge{width:48px;height:48px;border-radius:14px;background:var(--lgj-brand-navy);color:#FFFFFF;display:grid;place-items:center;flex:none;box-shadow:0 6px 16px rgba(12,25,69,.16)}
+.vw-header h1{font-size:clamp(22px,2.5vw,28px);font-weight:700;color:var(--lgj-brand-navy);line-height:1.25}
+.vw-header p{font-size:13.5px;color:var(--lgj-text-muted);margin-top:2px}
+.vw-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+.vw-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.vw-summary-card{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:68px;border-radius:14px;background:var(--lgj-surface);border:1px solid var(--lgj-line);text-align:left;transition:border-color .15s,box-shadow .15s,transform .15s;min-width:0}
+.vw-summary-card:hover{border-color:#CBD5E1;box-shadow:0 4px 14px rgba(16,27,64,.05)}
+.vw-summary-card.is-active{border-width:1.5px;box-shadow:0 6px 18px rgba(16,27,64,.08)}
+.vw-summary-card.tone-success.is-active{border-color:#16A34A;background:#F7FEF9}
+.vw-summary-card.tone-warning.is-active{border-color:var(--lgj-brand-orange);background:#FFFBF5}
+.vw-summary-card.tone-info.is-active{border-color:var(--lgj-brand-navy);background:#F5F7FC}
+.vw-summary-card.tone-neutral.is-active{border-color:#64748B;background:#F8FAFC}
+.vw-summary-icon{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;flex:none}
+.vw-summary-card.tone-success .vw-summary-icon{background:#DCFCE7;color:#15803D}
+.vw-summary-card.tone-warning .vw-summary-icon{background:#FFEDD5;color:#EA580C}
+.vw-summary-card.tone-info .vw-summary-icon{background:#E0E7FF;color:#1E3A8A}
+.vw-summary-card.tone-neutral .vw-summary-icon{background:#F1F5F9;color:#475569}
+.vw-summary-text{display:flex;flex-direction:column;min-width:0}
+.vw-summary-text strong{font-size:18px;font-weight:700;color:var(--lgj-brand-navy);line-height:1.25}
+.vw-summary-text small{font-size:12.5px;color:var(--lgj-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.vw-expiry-banner{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;font-size:13.5px;line-height:1.5}
+.vw-expiry-banner.is-warning{background:#FFF7ED;border:1px solid #FED7AA;color:#9A3412}
+.vw-expiry-banner.is-critical{background:#FEF2F2;border:1px solid #FECACA;color:#991B1B}
+
+.vw-tabs{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--lgj-line);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.vw-tabs::-webkit-scrollbar{display:none}
+.vw-tab{position:relative;flex:none;min-height:44px;padding:10px 14px;font-size:14px;font-weight:600;color:var(--lgj-text-muted);white-space:nowrap;border-radius:8px 8px 0 0;transition:color .15s}
+.vw-tab:hover{color:var(--lgj-brand-navy)}
+.vw-tab.is-active{color:var(--lgj-brand-navy);font-weight:700}
+.vw-tab.is-active::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--lgj-brand-orange)}
+
+.vw-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.vw-search-row{display:flex;align-items:center;gap:8px;flex:1 1 280px;min-width:0}
+.vw-search-input{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;padding:0 14px;border-radius:11px;border:1px solid var(--lgj-control-border);background:var(--lgj-surface);color:var(--lgj-text)}
+.vw-search-input:focus-within{outline:3px solid var(--lgj-focus);outline-offset:1px;border-color:var(--lgj-brand-navy)}
+.vw-search-input svg{color:var(--lgj-text-muted)}
+.vw-search-input input{border:0;background:transparent;width:100%;min-width:0;outline:none;font-size:14.5px;min-height:42px}
+.vw-search-input input::placeholder{color:var(--lgj-text-muted)}
+.vw-filter-toggle{display:none;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:11px;border:1px solid var(--lgj-control-border);background:var(--lgj-surface);color:var(--lgj-brand-navy);font-size:13.5px;font-weight:600;white-space:nowrap}
+.vw-filter-toggle.is-open{border-color:var(--lgj-brand-navy);background:#F5F7FC}
+
+.vw-filter-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.vw-select-wrap select{min-height:44px;padding:0 12px;border-radius:11px;border:1px solid var(--lgj-control-border);background:var(--lgj-surface);color:var(--lgj-text);font-size:13.5px;font-weight:600;cursor:pointer;max-width:100%}
+
+.vw-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.vw-section-head h2{font-size:18px;font-weight:700;color:var(--lgj-brand-navy)}
+.vw-section-count{font-size:13px;color:var(--lgj-text-muted);margin-top:2px}
+.vw-reset-link{min-height:44px;padding:0 10px;font-size:13.5px;font-weight:600;color:var(--lgj-brand-orange)}
+
+.vw-cards-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.vw-card{display:flex;flex-direction:column;justify-content:space-between;background:var(--lgj-surface);border:1px solid var(--lgj-line);border-radius:16px;overflow:hidden;box-shadow:0 4px 16px rgba(16,27,64,.04);transition:box-shadow .16s,border-color .16s;min-width:0}
+.vw-card:hover{border-color:#CBD5E1;box-shadow:0 8px 24px rgba(16,27,64,.08)}
+.vw-card-top{display:flex;flex-direction:column;min-width:0}
+.vw-card-media{position:relative;width:100%;height:136px;background:#EEF2F7;overflow:hidden;flex:none}
+.vw-card-media img{width:100%;height:100%;object-fit:cover;display:block}
+.vw-card-media-fallback{width:100%;height:100%;display:grid;place-items:center;color:var(--lgj-text-muted)}
+.vw-type-chip{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:#F1F5F9;color:var(--lgj-brand-navy);border:1px solid #E2E8F0;white-space:nowrap}
+.vw-type-chip.on-media{position:absolute;top:10px;right:10px;background:rgba(255,255,255,.94);backdrop-filter:blur(4px)}
+.vw-type-chip.inline{display:none}
+.vw-card-body{padding:12px 14px 10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.vw-card-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.vw-status-pill{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;line-height:1.3;max-width:100%}
+.vw-status-pill.tone-success{background:#DCFCE7;color:#166534}
+.vw-status-pill.tone-warning{background:#FFEDD5;color:#C2410C}
+.vw-status-pill.tone-info{background:#E0E7FF;color:#1E3A8A}
+.vw-status-pill.tone-danger{background:#FEE2E2;color:#B91C1C}
+.vw-status-pill.tone-neutral{background:#F1F5F9;color:#475569}
+
+.vw-hotel-name{font-size:15.5px;font-weight:700;color:var(--lgj-brand-navy);line-height:1.3;overflow-wrap:anywhere}
+.vw-room-name{font-size:13px;color:var(--lgj-text-muted);line-height:1.4;overflow-wrap:anywhere}
+.vw-meta-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--lgj-text-muted);margin-top:2px}
+.vw-meta-row>span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.vw-qty-pill{padding:2px 8px;border-radius:7px;background:#ECFDF5;color:#15803D;font-weight:700}
+
+.vw-shipping-line{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;background:#F8FAFC;border:1px solid #E2E8F0;font-size:12px;color:var(--lgj-brand-navy);overflow-wrap:anywhere}
+.vw-expiry-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 9px;border-radius:9px;background:#F8FAFC;border:1px solid #EEF2F7;font-size:12px;margin-top:2px}
+.vw-expiry-row.is-payment{background:#FFF7ED;border-color:#FED7AA}
+.vw-expiry-label{display:inline-flex;align-items:center;gap:5px;color:var(--lgj-text-muted)}
+.vw-expiry-value{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.vw-expiry-date{font-weight:700;color:var(--lgj-brand-navy)}
+.vw-exp-badge{padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.vw-exp-badge.warning{background:#FFEDD5;color:#C2410C}
+.vw-exp-badge.critical{background:#FEE2E2;color:#B91C1C}
+.vw-exp-badge.expired{background:#E2E8F0;color:#475569}
+
+.vw-card-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px 12px;border-top:1px solid #F1F5F9;background:#FFFFFF}
+.vw-price-col{display:flex;flex-direction:column;min-width:0}
+.vw-price-col small{font-size:11px;color:var(--lgj-text-muted);line-height:1.2}
+.vw-price-col strong{font-size:18px;font-weight:700;color:var(--lgj-brand-navy);line-height:1.25}
+.vw-action-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:0 14px;border-radius:10px;font-size:13.5px;font-weight:700;white-space:nowrap;transition:background .15s,border-color .15s}
+.vw-action-btn.navy{background:var(--lgj-brand-navy);color:#FFFFFF}
+.vw-action-btn.navy:hover{background:#14286A}
+.vw-action-btn.orange{background:var(--lgj-brand-orange);color:#FFFFFF}
+.vw-action-btn.orange:hover{background:#E56A00}
+.vw-action-btn.secondary{background:#F8FAFC;color:var(--lgj-brand-navy);border:1px solid var(--lgj-control-border)}
+.vw-action-btn.secondary:hover{background:#EEF2F7}
+
+.vw-load-more-wrap{display:flex;justify-content:center;margin-top:6px}
+.vw-load-more-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 22px;border-radius:12px;background:var(--lgj-surface);border:1px solid var(--lgj-control-border);color:var(--lgj-brand-navy);font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(16,27,64,.04)}
+.vw-load-more-btn:hover{background:#F8FAFC}
+
+.vw-empty-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:40px 20px;border-radius:16px;background:var(--lgj-surface);border:1px dashed var(--lgj-control-border);color:var(--lgj-text-muted)}
+.vw-empty-card h3{font-size:17px;color:var(--lgj-brand-navy)}
+.vw-empty-card p{font-size:13.5px;max-width:420px}
+.vw-empty-card .blue-button{margin-top:4px;min-height:44px}
+
+.vw-units-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.vw-units-head h2{margin-bottom:0}
+.vw-units-list{display:flex;flex-direction:column;gap:10px}
+.vw-unit-card{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--lgj-line);border-radius:12px;background:#F8FAFC}
+.vw-unit-info{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vw-unit-info strong{font-size:14.5px;color:var(--lgj-brand-navy)}
+.vw-unit-serial{font-size:13px;color:var(--lgj-brand-navy)}
+.vw-unit-serial code{font-weight:700;background:#FFFFFF;padding:2px 7px;border-radius:6px;border:1px solid var(--lgj-line)}
+.vw-lots-terms{display:flex;flex-direction:column;gap:12px}
+.vw-lot-term-item{padding:10px 12px;border-radius:10px;background:#F8FAFC;border:1px solid var(--lgj-line);display:flex;flex-direction:column;gap:4px}
+.vw-lot-term-item strong{font-size:13.5px;color:var(--lgj-brand-navy)}
+
+@keyframes vw-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.vw-skeleton{border-radius:14px;background:linear-gradient(90deg,#EDF1F7 25%,#F8FAFC 50%,#EDF1F7 75%);background-size:200% 100%;animation:vw-shimmer 1.4s infinite linear}
+.vw-sk-icon{width:48px;height:48px;border-radius:14px}
+.vw-sk-titles{display:flex;flex-direction:column;gap:8px;flex:1}
+.vw-sk-line{height:16px;width:220px;max-width:75%;border-radius:8px}
+.vw-sk-line.lg{height:24px;width:180px}
+.vw-sk-line.sm{width:240px}
+.vw-sk-summary{height:68px}
+.vw-sk-bar{height:44px;border-radius:11px}
+.vw-sk-card{height:260px;border-radius:16px}
+
+@media(max-width:1023px){
+  .vw-cards-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+@media(max-width:767px){
+  .vw-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .vw-summary-card{padding:10px 12px;min-height:62px;gap:10px}
+  .vw-summary-icon{width:36px;height:36px}
+  .vw-summary-text strong{font-size:16px}
+  .vw-summary-text small{font-size:12px}
+  .vw-filter-toggle{display:inline-flex}
+  .vw-filter-controls{display:none;width:100%;flex-direction:column;align-items:stretch;gap:8px}
+  .vw-filter-controls.is-open{display:flex}
+  .vw-select-wrap select{width:100%}
+  .vw-cards-grid{grid-template-columns:1fr;gap:12px}
+  .vw-card-top{flex-direction:row;align-items:stretch;padding:12px 12px 10px;gap:12px}
+  .vw-card-media{width:96px;height:86px;border-radius:12px}
+  .vw-type-chip.on-media{display:none}
+  .vw-type-chip.inline{display:inline-flex}
+  .vw-card-body{padding:0;flex:1;gap:4px}
+  .vw-hotel-name{font-size:15px}
+  .vw-card-foot{padding:10px 12px}
+  .vw-price-col strong{font-size:17px}
+  .vw-action-btn{padding:0 12px;font-size:13px}
+}
+
