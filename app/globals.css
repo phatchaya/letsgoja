@@ -2338,3 +2338,17 @@ html:has(dialog[data-stay-gallery]:modal) { overflow: hidden; }
   flex-shrink: 0;
   letter-spacing: 0.04em;
 }
+
+/* Top-center Toast Position (Desktop & Mobile) */
+.toast {
+  top: 20px;
+  bottom: auto;
+  z-index: 120;
+}
+
+@media (max-width: 700px) {
+  .toast {
+    top: 16px;
+    bottom: auto;
+  }
+}
