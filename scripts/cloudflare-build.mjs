@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { EnvironmentError, loadSelectedEnvironment, validateEnvironment, workspaceRoot } from "./check-env.mjs";
 import { sanitizeCloudflareArtifact } from "./cloudflare-artifact.mjs";
@@ -15,6 +17,11 @@ try {
     process.exitCode = code ?? 1;
     if (code !== 0) return;
     try {
+      const rootHtml = resolve(workspaceRoot, ".next/server/app/index.html");
+      const assetsDir = resolve(workspaceRoot, ".open-next/assets");
+      if (existsSync(rootHtml) && existsSync(assetsDir)) {
+        await copyFile(rootHtml, resolve(assetsDir, "_spa-shell.html"));
+      }
       await sanitizeCloudflareArtifact(resolve(workspaceRoot, ".open-next"));
       console.log("Cloudflare artifact verified: dotenv files removed and runtime environment fallbacks empty.");
     } catch {

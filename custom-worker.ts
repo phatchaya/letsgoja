@@ -2,7 +2,26 @@
 import handler from './.open-next/worker.js';
 
 export default {
-  fetch:handler.fetch,
+  async fetch(request: Request, env: { ASSETS?: { fetch: (input: Request) => Promise<Response> } }, ctx: unknown) {
+    const url = new URL(request.url);
+    const isPageNavigation =
+      request.method === 'GET' &&
+      !url.pathname.startsWith('/api/') &&
+      !url.pathname.startsWith('/_next/') &&
+      !url.searchParams.has('_rsc') &&
+      request.headers.get('rsc') !== '1' &&
+      !/\.[a-zA-Z0-9]{1,8}$/.test(url.pathname);
+    if (isPageNavigation && env.ASSETS) {
+      const shell = await env.ASSETS.fetch(new Request(new URL('/_spa-shell.html', url.origin)));
+      if (shell.ok) {
+        const headers = new Headers(shell.headers);
+        headers.set('content-type', 'text/html; charset=utf-8');
+        headers.set('cache-control', 'no-store');
+        return new Response(shell.body, { status: 200, headers });
+      }
+    }
+    return handler.fetch(request, env, ctx);
+  },
   async scheduled(_event:unknown,env:{NEXT_PUBLIC_APP_URL:string;SESSION_SECRET:string},ctx:unknown){
     const request=new Request(new URL('/api/internal/seller-notices',env.NEXT_PUBLIC_APP_URL),{
       method:'POST',headers:{'x-internal-token':env.SESSION_SECRET},
